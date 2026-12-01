@@ -406,6 +406,9 @@ body { user-select: none; }
 .mwarn__name .mono { text-transform: none; color: var(--gold); font-size: 11px; margin-left: 4px; }
 .mwarn__reason { color: var(--text-muted); }
 .mwarn__missing { text-transform: none; font-size: 10.5px; letter-spacing: 0.02em; color: var(--text-faint); word-break: break-word; }
+.mwarn__mixin { display: grid; gap: 2px; color: var(--text-muted); word-break: break-word; }
+.mwarn__mixin--error { color: #e0708a; }
+.mwarn__hint { font-size: 11px; color: var(--text-faint); }
 
 
 

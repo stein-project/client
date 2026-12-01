@@ -147,6 +147,14 @@ async fn main() -> Result<()> {
                 if let Some(r) = &w.reason {
                     println!("  known break: {r}");
                 }
+                for i in &w.mixins {
+                    let other = i.other.as_deref().map(|o| format!(" with {o}")).unwrap_or_default();
+                    let level = if i.error { "error" } else { "warning" };
+                    println!("  mixin {} {level}: {} {}{other}", i.mixin, i.code, i.target);
+                    if !i.hint.is_empty() {
+                        println!("    instead: {}", i.hint);
+                    }
+                }
             }
         }
         Some("sources") => {

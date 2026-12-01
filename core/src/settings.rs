@@ -31,12 +31,6 @@ pub struct Settings {
     /// default applies to everyone.
     #[serde(rename = "close_launcher")]
     pub close_on_play: bool,
-    /// Stein GFX, the new renderer, as chosen with the settings toggle (`-Dsteinbridge.gfx`); `None`: the default
-    /// (on).
-    pub gfx: Option<bool>,
-    /// This machine has no OpenGL 4.1: the game closed on startup with Stein GFX, so the launcher now starts it
-    /// without. Holds until the player turns it back on with the toggle.
-    pub gfx_unsupported: bool,
     /// The graphics API Stein GFX draws with, "vulkan" (the default) or "opengl": see [`crate::graphics`].
     pub gfx_api: String,
     /// Migrations already applied in this folder (each runs once).
@@ -60,8 +54,6 @@ impl Default for Settings {
             mods: DEFAULT_MODS.iter().map(|s| s.to_string()).collect(),
             account: None,
             close_on_play: true,
-            gfx: None,
-            gfx_unsupported: false,
             gfx_api: crate::graphics::VULKAN.to_string(),
             migrations: Vec::new(),
             jvm_args: String::new(),
