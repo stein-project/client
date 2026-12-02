@@ -60,8 +60,8 @@ pub struct Warning {
 /// installed yet): an empty list.
 pub fn check(root: &Root) -> (Option<String>, Vec<Warning>) {
     let Some((bridge, loader)) = crate::stein::components(root) else { return (None, Vec::new()) };
-    let jar = loader_jar(root, &loader);
-    let api = loader_classes(&jar);
+    // The Loader's classes are split in two jars of the same version: the core and the Loader API.
+    let api = loader_classes(&[loader_jar(root, &loader), loader_api_jar(root, &loader)]);
     let breaks = crate::registry::cached_json(root, BREAKS_FILE).map(|r| parse_breaks(&r)).unwrap_or_default();
     let table = Table::read(&bridge_jar(root, &bridge));
     let mut out = Vec::new();
@@ -119,6 +119,18 @@ fn loader_jar(root: &Root, version: &str) -> PathBuf {
         .join("steinloader")
         .join(version)
         .join(format!("steinloader-{version}.jar"))
+}
+
+/// The Stein Loader API library jar of a Loader version (same version), where the installer puts it. Loaders before
+/// 0.2.0 have none: then only the core jar is read.
+fn loader_api_jar(root: &Root, version: &str) -> PathBuf {
+    root.libraries()
+        .join("dev")
+        .join("xavier")
+        .join("stein")
+        .join("stein-loader-api")
+        .join(version)
+        .join(format!("stein-loader-api-{version}.jar"))
 }
 
 /// The Stein Bridge library jar of a version, where the installer puts it.
@@ -193,10 +205,20 @@ struct ModFile {
     mixins: ModMixins,
 }
 
-/// The classes of the Loader package in the jar; `None` when the jar cannot be read (then only the known breaks count).
-fn loader_classes(jar: &Path) -> Option<HashMap<String, ClassInfo>> {
-    let mut zip = zip::ZipArchive::new(std::fs::File::open(jar).ok()?).ok()?;
+/// The classes of the Loader package in the jars that exist; `None` when none can be read (then only the known breaks
+/// count).
+fn loader_classes(jars: &[PathBuf]) -> Option<HashMap<String, ClassInfo>> {
     let mut out = HashMap::new();
+    for jar in jars {
+        read_loader_classes(jar, &mut out);
+    }
+    (!out.is_empty()).then_some(out)
+}
+
+/// Adds the classes of the Loader package in one jar; a missing or unreadable jar adds nothing.
+fn read_loader_classes(jar: &Path, out: &mut HashMap<String, ClassInfo>) {
+    let Ok(file) = std::fs::File::open(jar) else { return };
+    let Ok(mut zip) = zip::ZipArchive::new(file) else { return };
     for i in 0..zip.len() {
         let Ok(mut e) = zip.by_index(i) else { continue };
         if !e.name().starts_with(LOADER_PACKAGE) || !e.name().ends_with(".class") {
@@ -207,7 +229,6 @@ fn loader_classes(jar: &Path) -> Option<HashMap<String, ClassInfo>> {
             out.insert(c.name.clone(), ClassInfo { parents: c.parents, members: c.members });
         }
     }
-    (!out.is_empty()).then_some(out)
 }
 
 /// The id, name and version of a `.steinmod` and what its classes use of the Loader.
