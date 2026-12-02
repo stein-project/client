@@ -64,7 +64,7 @@ export function Login({
     return (
         <div className="login">
             <div className="login__card">
-                <Logo height={112} className="login__logo" />
+                <Logo height={80} className="login__logo" />
                 <div className="stage" key={code ? 'code' : 'start'}>
                     {!code ? (
                         <>

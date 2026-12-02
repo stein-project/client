@@ -82,7 +82,7 @@ export function App() {
             <Window version={state?.version ?? ''}>
                 <div className="login">
                     <div className="login__card">
-                        <Logo height={112} className="login__logo" />
+                        <Logo height={80} className="login__logo" />
                         <p className="login__lead login__update">Atualizando o Stein Client para a versão {selfUpdate}…</p>
                     </div>
                 </div>

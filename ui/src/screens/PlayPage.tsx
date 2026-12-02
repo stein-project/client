@@ -161,7 +161,7 @@ function Hero({ state }: { state: AppState }) {
     const enabled = state.mods.filter((m) => m.enabled).length
     return (
         <div className="hero">
-            <Logo height={150} className="hero__logo" />
+            <Logo height={104} className="hero__logo" />
             <div>
                 <div className="eyebrow">Minecraft 1.8.9</div>
                 <p className="hero__lead">O jogo que você já conhece, com todo o poder do Stein Loader.</p>
