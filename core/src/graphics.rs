@@ -73,10 +73,9 @@ fn write(root: &Root, props: &[(String, String)]) -> Result<()> {
     std::fs::write(&path, text).with_context(|| format!("could not write {}", path.display()))
 }
 
-/// The API the game starts with: Vulkan only when chosen and Stein GFX is on (without it the game draws with its own
-/// OpenGL pipeline).
+/// The API the game starts with: Vulkan only when chosen, OpenGL otherwise.
 pub fn api(settings: &Settings) -> &'static str {
-    if settings.gfx_api == VULKAN && crate::launch::gfx(settings) {
+    if settings.gfx_api == VULKAN {
         VULKAN
     } else {
         OPENGL
@@ -265,12 +264,19 @@ mod tests {
     }
 
     #[test]
-    fn without_stein_gfx_it_is_opengl() {
-        let root = root("nogfx");
-        let mut s = vulkan(&root);
-        s.gfx = Some(false);
+    fn old_renderer_toggle_keys_are_ignored() {
+        // Settings saved by older launchers still carry the removed Stein GFX toggle: they load, and it no longer
+        // turns Vulkan off.
+        let root = root("oldkeys");
+        std::fs::write(
+            root.settings_file(),
+            r#"{"gfx":false,"gfx_unsupported":true,"gfx_api":"vulkan","mods":["hud"]}"#,
+        )
+        .unwrap();
+        let mut s = Settings::load(&root);
+        assert_eq!(s.mods, vec!["hud".to_string()]);
         apply(&root, &mut s).unwrap();
-        assert_eq!(get(&read(&root), KEY), Some(OPENGL));
+        assert_eq!(get(&read(&root), KEY), Some(VULKAN));
     }
 
     #[test]

@@ -17,15 +17,14 @@
  * - `?error`: the Play page showing an error, to check the "Details" toggle;
  * - `?crash`: the Play page after a crash;
  * - `?modwarn`: the Play page with the warning about mods the installed Loader may not run;
+ * - `?mixinwarn`: the same warning for mods whose mixins aim at what Stein rewrote or clash with another mod;
  * - `?notice`: the one-time notice about a mod that became third-party;
  * - `?offline`: the offline-account form open, with the invalid-nickname error;
- * - `?gfx`: the Stein GFX toggle on;
  * - `?opengl`: OpenGL chosen as the graphics API;
  * - `?dev`: the developer options open, with a log topic on and an extra Java argument;
  * - `?running`: the game open (the log topics locked in the launcher);
  * - `?tests`: test versions on, with a test pack and a test HUD;
- * - `?old`: test versions just turned off (Combat goes back to the stable version);
- * - `?fixed`: the fixed pipeline instead of Stein GFX.
+ * - `?old`: test versions just turned off (Combat goes back to the stable version).
  */
 import type { AppState } from './api'
 
@@ -55,7 +54,6 @@ const state: AppState = {
     portable: false,
     dir: 'C:\\Users\\voce\\AppData\\Roaming\\.steinclient',
     hasOwner: !(q.has('login') || q.has('code')),
-    gfx: q.has('gfx'),
     gfxApi: q.has('opengl') ? 'opengl' : 'vulkan',
     accounts:
         q.has('login') || q.has('code')
@@ -94,8 +92,7 @@ const state: AppState = {
         stein: tests ? '0.1.45-rc.1' : '0.1.44',
         test: tests,
         java: '25.0.4.1',
-        gfx: !q.has('fixed'),
-        api: q.has('opengl') || q.has('fixed') ? 'opengl' : 'vulkan',
+        api: q.has('opengl') ? 'opengl' : 'vulkan',
         memoryGb: 4,
     },
 }
@@ -171,6 +168,7 @@ export const previewWarnings = q.has('modwarn')
               version: '0.1.31',
               missing: ['Entities.itemStack(Object)', 'Game.playSound(String, float)', 'Gameplay.stopSprinting()'],
               reason: null,
+              mixins: [],
           },
           {
               modId: 'steinhud',
@@ -178,6 +176,60 @@ export const previewWarnings = q.has('modwarn')
               version: '0.1.13',
               missing: ['Mesh', 'Mesh.Builder', 'Mesh.Format', 'Mesh.Primitive', 'Render.mesh(Mesh)'],
               reason: 'A lista do Tab fica vazia com este Loader.',
+              mixins: [],
+          },
+      ]
+    : q.has('mixinwarn')
+    ? [
+          {
+              modId: 'zoomplus',
+              name: 'Zoom Plus',
+              version: '1.2.0',
+              missing: [],
+              reason: null,
+              mixins: [
+                  {
+                      code: 'redirectCall' as const,
+                      error: true,
+                      mixin: 'FovMixin',
+                      target: 'AbstractClientPlayer.getFovModifier (EntityRenderer.updateFovModifierHand)',
+                      other: null,
+                      hint: 'Use the FovCompute event.',
+                  },
+                  {
+                      code: 'bothRedirect' as const,
+                      error: true,
+                      mixin: 'CameraMixin',
+                      target: 'EntityRenderer.orientCamera → Entity.getEyeHeight',
+                      other: 'Free Look',
+                      hint: '',
+                  },
+              ],
+          },
+          {
+              modId: 'glowtint',
+              name: 'Glow Tint',
+              version: '0.4.1',
+              missing: [],
+              reason: null,
+              mixins: [
+                  {
+                      code: 'gfx' as const,
+                      error: true,
+                      mixin: 'ModelMixin',
+                      target: 'ModelRenderer.render',
+                      other: null,
+                      hint: 'Model parts are drawn as GPU instances by Stein GFX. Use EntityAppearance (visible parts, tint, scale) or WorldDraw.',
+                  },
+                  {
+                      code: 'body' as const,
+                      error: false,
+                      mixin: 'FoliageMixin',
+                      target: 'BiomeColorHelper.getFoliageColorAtPos',
+                      other: null,
+                      hint: 'Inject at HEAD or RETURN only: the rest of the body is the Bridge’s own version.',
+                  },
+              ],
           },
       ]
     : []

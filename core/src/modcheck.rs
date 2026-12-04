@@ -10,13 +10,15 @@
 //! uses? A mod declares the oldest Loader it needs, but it cannot know which newer Loader will break it, so the
 //! launcher looks at the files themselves, after everything was downloaded.
 //!
-//! Two sources of warnings, and neither ever blocks: the player sees them and chooses whether to play anyway.
+//! Three sources of warnings, and none ever blocks: the player sees them and chooses whether to play anyway.
 //! - **What the mod uses**: every class, method and field of the Loader (`dev/xavier/stein/loader/...`) a mod's classes
 //!   refer to must exist in the installed Loader jar, with the same type. One that is missing means the mod fails when
 //!   it reaches it. Constants and enum positions copied into the mod at build time are not seen here; the Loader's own
 //!   build keeps those from changing (its ApiCheck).
 //! - **Known breaks** (`breaks.json` of the registry): a change of behaviour that the files cannot show, written down
 //!   when someone finds it ("Combat up to 0.1.29 misbehaves with Loader 0.1.35 or newer").
+//! - **Mixins** ([`crate::mixincheck`]): what a mod's mixins aim at that the installed Stein Bridge rewrote, Stein's
+//!   own classes, and conflicts with the other mods in the folder.
 
 use std::collections::{HashMap, HashSet};
 use std::io::Read;
@@ -24,6 +26,8 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::classfile::{class_name, constant_pool, utf, Cp, Reader};
+use crate::mixincheck::{MixinIssue, ModEntry, ModMixins, Table};
 use crate::paths::Root;
 use crate::versions::compare;
 
@@ -48,15 +52,18 @@ pub struct Warning {
     pub missing: Vec<String>,
     /// The known break that names this version (in the player's language), if any.
     pub reason: Option<String>,
+    /// What its mixins aim at that may not work, and its conflicts with other mods.
+    pub mixins: Vec<MixinIssue>,
 }
 
 /// The mods in the folder the installed Loader may not run, with the Loader version. Nothing to say (or no Loader
 /// installed yet): an empty list.
 pub fn check(root: &Root) -> (Option<String>, Vec<Warning>) {
-    let Some(loader) = crate::stein::components(root).map(|c| c.1) else { return (None, Vec::new()) };
-    let jar = loader_jar(root, &loader);
-    let api = loader_classes(&jar);
+    let Some((bridge, loader)) = crate::stein::components(root) else { return (None, Vec::new()) };
+    // The Loader's classes are split in two jars of the same version: the core and the Loader API.
+    let api = loader_classes(&[loader_jar(root, &loader), loader_api_jar(root, &loader)]);
     let breaks = crate::registry::cached_json(root, BREAKS_FILE).map(|r| parse_breaks(&r)).unwrap_or_default();
+    let table = Table::read(&bridge_jar(root, &bridge));
     let mut out = Vec::new();
     let mut files: Vec<PathBuf> = std::fs::read_dir(root.mods())
         .into_iter()
@@ -66,23 +73,39 @@ pub fn check(root: &Root) -> (Option<String>, Vec<Warning>) {
         .filter(|p| p.extension().and_then(|x| x.to_str()) == Some("steinmod"))
         .collect();
     files.sort();
-    for file in files {
-        let Some(m) = read_mod(&file) else { continue };
+    let mods: Vec<ModFile> = files.iter().filter_map(|f| read_mod(f)).collect();
+    let entries: Vec<ModEntry> =
+        mods.iter().map(|m| ModEntry { id: &m.id, name: &m.name, mixins: &m.mixins }).collect();
+    let mut mixins = crate::mixincheck::check(&entries, &table);
+    for m in mods {
         let missing = match &api {
             Some(api) => missing(api, &m.refs),
             None => Vec::new(),
         };
         let reason = breaks.iter().find(|b| b.applies(&m.id, &m.version, &loader)).map(Break::text);
-        if !missing.is_empty() || reason.is_some() {
-            out.push(Warning { mod_id: m.id, name: m.name, version: m.version, missing, reason });
+        let mixins = mixins.remove(&m.id).unwrap_or_default();
+        if !missing.is_empty() || reason.is_some() || !mixins.is_empty() {
+            out.push(Warning { mod_id: m.id, name: m.name, version: m.version, missing, reason, mixins });
         }
     }
     (Some(loader), out)
 }
 
-/// What identifies a set of warnings: the same mods at the same versions with the same Loader ask only once.
+/// What identifies a set of warnings: the same mods at the same versions with the same Loader ask only once. Mixin
+/// issues count too, since they also change with the Bridge and with the other mods in the folder.
 pub fn signature(loader: &str, warnings: &[Warning]) -> String {
-    let mut parts: Vec<String> = warnings.iter().map(|w| format!("{}@{}", w.mod_id, w.version)).collect();
+    let mut parts: Vec<String> = warnings
+        .iter()
+        .map(|w| {
+            let mut keys: Vec<String> = w.mixins.iter().map(MixinIssue::key).collect();
+            keys.sort();
+            if keys.is_empty() {
+                format!("{}@{}", w.mod_id, w.version)
+            } else {
+                format!("{}@{}[{}]", w.mod_id, w.version, keys.join(";"))
+            }
+        })
+        .collect();
     parts.sort();
     format!("{loader}|{}", parts.join(","))
 }
@@ -96,6 +119,29 @@ fn loader_jar(root: &Root, version: &str) -> PathBuf {
         .join("steinloader")
         .join(version)
         .join(format!("steinloader-{version}.jar"))
+}
+
+/// The Stein Loader API library jar of a Loader version (same version), where the installer puts it. Loaders before
+/// 0.2.0 have none: then only the core jar is read.
+fn loader_api_jar(root: &Root, version: &str) -> PathBuf {
+    root.libraries()
+        .join("dev")
+        .join("xavier")
+        .join("stein")
+        .join("stein-loader-api")
+        .join(version)
+        .join(format!("stein-loader-api-{version}.jar"))
+}
+
+/// The Stein Bridge library jar of a version, where the installer puts it.
+fn bridge_jar(root: &Root, version: &str) -> PathBuf {
+    root.libraries()
+        .join("dev")
+        .join("xavier")
+        .join("stein")
+        .join("steinbridge")
+        .join(version)
+        .join(format!("steinbridge-{version}.jar"))
 }
 
 /// A known break from `breaks.json`: versions of a mod (inclusive bounds, each optional) that misbehave with a range of
@@ -156,12 +202,23 @@ struct ModFile {
     name: String,
     version: String,
     refs: Refs,
+    mixins: ModMixins,
 }
 
-/// The classes of the Loader package in the jar; `None` when the jar cannot be read (then only the known breaks count).
-fn loader_classes(jar: &Path) -> Option<HashMap<String, ClassInfo>> {
-    let mut zip = zip::ZipArchive::new(std::fs::File::open(jar).ok()?).ok()?;
+/// The classes of the Loader package in the jars that exist; `None` when none can be read (then only the known breaks
+/// count).
+fn loader_classes(jars: &[PathBuf]) -> Option<HashMap<String, ClassInfo>> {
     let mut out = HashMap::new();
+    for jar in jars {
+        read_loader_classes(jar, &mut out);
+    }
+    (!out.is_empty()).then_some(out)
+}
+
+/// Adds the classes of the Loader package in one jar; a missing or unreadable jar adds nothing.
+fn read_loader_classes(jar: &Path, out: &mut HashMap<String, ClassInfo>) {
+    let Ok(file) = std::fs::File::open(jar) else { return };
+    let Ok(mut zip) = zip::ZipArchive::new(file) else { return };
     for i in 0..zip.len() {
         let Ok(mut e) = zip.by_index(i) else { continue };
         if !e.name().starts_with(LOADER_PACKAGE) || !e.name().ends_with(".class") {
@@ -172,7 +229,6 @@ fn loader_classes(jar: &Path) -> Option<HashMap<String, ClassInfo>> {
             out.insert(c.name.clone(), ClassInfo { parents: c.parents, members: c.members });
         }
     }
-    (!out.is_empty()).then_some(out)
 }
 
 /// The id, name and version of a `.steinmod` and what its classes use of the Loader.
@@ -196,7 +252,8 @@ fn read_mod(file: &Path) -> Option<ModFile> {
             refs.members.extend(c.refs.members);
         }
     }
-    Some(ModFile { id, name, version, refs })
+    let mixins = crate::mixincheck::read_mixins(&mut zip, &manifest);
+    Some(ModFile { id, name, version, refs, mixins })
 }
 
 fn read_entry(e: &mut impl Read) -> Option<Vec<u8>> {
@@ -311,93 +368,11 @@ struct Class {
     refs: Refs,
 }
 
-enum Cp {
-    Utf8(String),
-    Class(u16),
-    Ref(u16, u16),
-    NameType(u16, u16),
-    Other,
-}
-
-struct Reader<'a> {
-    b: &'a [u8],
-    at: usize,
-}
-
-impl Reader<'_> {
-    fn bytes(&mut self, n: usize) -> Option<&[u8]> {
-        let s = self.b.get(self.at..self.at.checked_add(n)?)?;
-        self.at += n;
-        Some(s)
-    }
-    fn u1(&mut self) -> Option<u8> {
-        Some(self.bytes(1)?[0])
-    }
-    fn u2(&mut self) -> Option<u16> {
-        let s = self.bytes(2)?;
-        Some(u16::from_be_bytes([s[0], s[1]]))
-    }
-    fn u4(&mut self) -> Option<u32> {
-        let s = self.bytes(4)?;
-        Some(u32::from_be_bytes([s[0], s[1], s[2], s[3]]))
-    }
-}
-
 fn parse_class(b: &[u8]) -> Option<Class> {
-    let mut r = Reader { b, at: 0 };
-    if r.u4()? != 0xCAFE_BABE {
-        return None;
-    }
-    r.u2()?;
-    r.u2()?;
-    let count = r.u2()? as usize;
-    let mut cp: Vec<Cp> = Vec::with_capacity(count);
-    cp.push(Cp::Other);
-    while cp.len() < count {
-        let tag = r.u1()?;
-        let entry = match tag {
-            1 => {
-                let n = r.u2()? as usize;
-                Cp::Utf8(String::from_utf8_lossy(r.bytes(n)?).into_owned())
-            }
-            7 => Cp::Class(r.u2()?),
-            9..=11 => Cp::Ref(r.u2()?, r.u2()?),
-            12 => Cp::NameType(r.u2()?, r.u2()?),
-            3 | 4 => {
-                r.u4()?;
-                Cp::Other
-            }
-            5 | 6 => {
-                r.bytes(8)?;
-                // Long and double take two slots.
-                cp.push(Cp::Other);
-                Cp::Other
-            }
-            8 | 16 | 19 | 20 => {
-                r.u2()?;
-                Cp::Other
-            }
-            15 => {
-                r.u1()?;
-                r.u2()?;
-                Cp::Other
-            }
-            17 | 18 => {
-                r.u4()?;
-                Cp::Other
-            }
-            _ => return None,
-        };
-        cp.push(entry);
-    }
-    let utf = |i: u16| match cp.get(i as usize) {
-        Some(Cp::Utf8(s)) => Some(s.as_str()),
-        _ => None,
-    };
-    let class_name = |i: u16| match cp.get(i as usize) {
-        Some(Cp::Class(n)) => utf(*n).map(element_class),
-        _ => None,
-    };
+    let mut r = Reader::new(b);
+    let cp = constant_pool(&mut r)?;
+    let utf = |i: u16| utf(&cp, i);
+    let class_name = |i: u16| class_name(&cp, i).map(element_class);
     r.u2()?;
     let name = class_name(r.u2()?)?.to_string();
     let mut parents = Vec::new();
@@ -519,10 +494,23 @@ mod tests {
             version: v.into(),
             missing: vec![],
             reason: None,
+            mixins: vec![],
         };
         let a = signature("0.1.32", &[w("b", "1"), w("a", "2")]);
         assert_eq!(a, signature("0.1.32", &[w("a", "2"), w("b", "1")]));
         assert_ne!(a, signature("0.1.33", &[w("a", "2"), w("b", "1")]));
         assert_ne!(a, signature("0.1.32", &[w("a", "3"), w("b", "1")]));
+        // A new mixin finding (another Bridge, another mod in the folder) asks again.
+        let mut m = w("a", "2");
+        m.mixins.push(MixinIssue {
+            code: "gfx".into(),
+            error: true,
+            mixin: "M".into(),
+            target: "ModelRenderer.render".into(),
+            other: None,
+            hint: String::new(),
+        });
+        assert_ne!(a, signature("0.1.32", &[m.clone(), w("b", "1")]));
+        assert_eq!(signature("0.1.32", &[m.clone(), w("b", "1")]), signature("0.1.32", &[w("b", "1"), m]));
     }
 }

@@ -6,15 +6,16 @@
  * Copyright (c) 2026 Breno Xavier
  */
 
-import sl from '../assets/sl.png'
-import steinClient from '../assets/stein-client.png'
+import sc from '../assets/sc.png'
+import scSmall from '../assets/sc-small.png'
+import stein from '../assets/stein.png'
 
-/** The Stein Client wordmark (blackletter). Height is fixed; width follows the aspect ratio. */
+/** The "Stein" wordmark (blackletter, wider than tall). Height is fixed; width follows the aspect ratio. */
 export function Logo({ height, className = '' }: { height: number; className?: string }) {
-    return <img className={'brand-logo ' + className} src={steinClient} height={height} alt="Stein Client" draggable={false} />
+    return <img className={'brand-logo ' + className} src={stein} height={height} alt="Stein" draggable={false} />
 }
 
-/** The SL monogram, the icon shared by the Stein family. */
+/** The SC monogram, the Stein Client's own icon (the app icon). Small sizes use a version with a thicker ring. */
 export function Monogram({ size }: { size: number }) {
-    return <img className="brand-sl" src={sl} width={size} height={size} alt="" draggable={false} />
+    return <img className="brand-sc" src={size <= 24 ? scSmall : sc} width={size} height={size} alt="" draggable={false} />
 }

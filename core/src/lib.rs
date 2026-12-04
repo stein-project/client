@@ -13,10 +13,12 @@
 //! (installed by its own installer, which patches on the player's machine) and the chosen official mods. [`launch`]
 //! starts the game with the account.
 
+mod classfile;
 pub mod friendly;
 pub mod gamelog;
 pub mod graphics;
 pub mod launch;
+pub mod mixincheck;
 pub mod modcheck;
 pub mod mojang;
 pub mod net;

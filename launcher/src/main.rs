@@ -87,8 +87,6 @@ struct StateView {
     close_on_play: bool,
     news: Option<stein_core::stein::News>,
     running: bool,
-    /// Stein GFX enabled.
-    gfx: bool,
     /// The graphics API chosen for Stein GFX: "opengl" or "vulkan".
     gfx_api: String,
     /// The third-party mod sources that were added.
@@ -118,9 +116,7 @@ struct RunView {
     test: bool,
     /// The game's Java ("25.0.4.1"); none before it is installed.
     java: Option<String>,
-    /// Stein GFX (the new renderer) or the fixed pipeline, its fallback.
-    gfx: bool,
-    /// "vulkan" or "opengl" (the fixed pipeline is always OpenGL).
+    /// "vulkan" or "opengl".
     api: String,
     /// The game's memory, in GB.
     memory_gb: u32,
@@ -166,7 +162,6 @@ fn app_state(app: State<'_, App>) -> StateView {
         _ => Vec::new(),
     };
     let test_pack = plan.as_ref().and_then(|p| p.pack.as_ref()).filter(|p| p.test).map(|p| p.version.clone());
-    let gfx = stein_core::launch::gfx(&settings);
     let run = RunView {
         stein: plan
             .as_ref()
@@ -174,15 +169,12 @@ fn app_state(app: State<'_, App>) -> StateView {
             .or_else(|| index.as_ref().map(|i| i.loader.clone())),
         test: test_pack.is_some(),
         java: stein_core::stein::java_version(root),
-        gfx,
-        api: if gfx { settings.gfx_api.clone() } else { stein_core::graphics::OPENGL.to_string() },
+        api: stein_core::graphics::api(&settings).to_string(),
         memory_gb: stein_core::launch::ram_gb(root),
     };
     let components = stein_core::stein::components(root);
     let links = index.as_ref().map(|i| i.links.clone()).unwrap_or_default();
     StateView {
-        // No choice made on the toggle: on, unless this machine says otherwise.
-        gfx: stein_core::launch::gfx(&settings),
         gfx_api: settings.gfx_api.clone(),
         version: stein_core::VERSION.to_string(),
         bridge_version: components.as_ref().map(|c| c.0.clone()),
@@ -476,18 +468,6 @@ fn set_close_on_play(app: State<'_, App>, value: bool) -> Res<()> {
     s.save(&app.root).map_err(err)
 }
 
-/// Stein GFX, the settings toggle: the launcher starts the game with `-Dsteinbridge.gfx`.
-#[tauri::command]
-fn set_gfx(app: State<'_, App>, value: bool) -> Res<()> {
-    let mut s = Settings::load(&app.root);
-    s.gfx = Some(value);
-    if value {
-        // Turning it back on retries it on this machine.
-        s.gfx_unsupported = false;
-    }
-    s.save(&app.root).map_err(err)
-}
-
 /// The graphics API Stein GFX draws with (the settings choice): written for the game before each start, see
 /// [`stein_core::graphics`].
 #[tauri::command]
@@ -585,6 +565,12 @@ async fn play_inner(
                         w.mod_id, w.version, w.missing, w.reason
                     );
                     stein_core::registry::note(&root, "launcher.log", &line);
+                    for i in &w.mixins {
+                        let other = i.other.as_deref().map(|o| format!(" with {o}")).unwrap_or_default();
+                        let level = if i.error { "error" } else { "warning" };
+                        let line = format!("{} mixin {}: {} {}{other} ({level})", w.mod_id, i.mixin, i.code, i.target);
+                        stein_core::registry::note(&root, "launcher.log", &line);
+                    }
                 }
                 return Ok(warnings);
             }
@@ -619,8 +605,6 @@ async fn play_inner(
     let retry_root = root.clone();
     std::thread::spawn(move || {
         let mut status = child.wait();
-        // GPU without OpenGL 4.1: the game exits on startup with Stein GFX. The launcher records that and relaunches
-        // once without it, so the player never sees the error.
         let failed = status.as_ref().ok().and_then(|s| s.code()) != Some(0);
         // Vulkan that closed the game before it showed: back to OpenGL, with a notice, and the game opens again with
         // it right away, so the player only sees the game.
@@ -633,20 +617,6 @@ async fn play_inner(
             };
             if let Ok(mut c) = again {
                 status = c.wait();
-            }
-        } else if failed && stein_core::launch::gfx_unsupported_crash(&retry_root) {
-            let mut s = Settings::load(&retry_root);
-            if !s.gfx_unsupported {
-                s.gfx_unsupported = true;
-                let _ = s.save(&retry_root);
-                let again = if debug {
-                    stein_core::launch_debug(&retry_root, &session)
-                } else {
-                    stein_core::launch(&retry_root, &session)
-                };
-                if let Ok(mut c) = again {
-                    status = c.wait();
-                }
             }
         }
         let app = h.state::<App>();
@@ -768,7 +738,6 @@ fn main() {
             set_test_versions,
             changelog,
             set_close_on_play,
-            set_gfx,
             set_gfx_api,
             set_log_topic,
             set_jvm_args,

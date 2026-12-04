@@ -296,8 +296,6 @@ pub fn command(root: &Root, session: &Session, client_version: &str, debug: bool
     let mut settings = crate::settings::Settings::load(root);
     // The graphics API, in the file the Bridge reads when it creates the window: see [`crate::graphics`].
     crate::graphics::apply(root, &mut settings)?;
-    // Stein GFX: see [`gfx`].
-    cmd.arg(format!("-Dsteinbridge.gfx={}", gfx(&settings)));
     if debug {
         cmd.arg("-Dstein.debug=all");
     }
@@ -389,21 +387,6 @@ fn extract_natives(jar: &Path, dir: &Path) -> Result<()> {
         std::io::copy(&mut entry, &mut std::fs::File::create(out)?)?;
     }
     Ok(())
-}
-
-/// The Stein GFX setting the game starts with. On a machine without OpenGL 4.1 (the game already closed on startup
-/// because of it, see [`gfx_unsupported_crash`]), off; otherwise the launcher toggle, if the player touched it;
-/// otherwise on.
-pub fn gfx(settings: &crate::settings::Settings) -> bool {
-    !settings.gfx_unsupported && settings.gfx.unwrap_or(true)
-}
-
-/// Did the game that just exited close on startup for lack of OpenGL 4.1 for Stein GFX? (Detected from the Stein
-/// Bridge message in `logs/game.log`; both the Portuguese and English wordings are matched.)
-pub fn gfx_unsupported_crash(root: &Root) -> bool {
-    std::fs::read_to_string(root.logs().join("game.log"))
-        .map(|log| log.contains("precisa de OpenGL 4.1") || log.contains("needs OpenGL 4.1"))
-        .unwrap_or(false)
 }
 
 #[cfg(test)]

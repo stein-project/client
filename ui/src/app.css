@@ -276,11 +276,11 @@ body { user-select: none; }
 /* ── brand ─────────────────────────────────────────────────────────────────
    The Stein Client logo (white, blackletter) and the SL monogram: the same images the Stein Loader uses. */
 .brand-logo { display: block; width: auto; user-select: none; -webkit-user-drag: none; }
-.brand-sl { display: inline-block; vertical-align: -3px; margin-right: 8px; pointer-events: none; user-select: none; }
+.brand-sc { display: inline-block; vertical-align: -3px; margin-right: 8px; pointer-events: none; user-select: none; }
 .titlebar__title { display: inline-flex; align-items: center; }
 
 .wordmark { gap: 12px; margin: 0 4px 32px; }
-.wordmark .brand-sl { margin: 0; vertical-align: 0; }
+.wordmark .brand-sc { margin: 0; vertical-align: 0; }
 .wordmark__name { font-family: var(--font-mono); font-size: 12px; letter-spacing: 0.22em; text-transform: uppercase; }
 .wordmark__sub { margin-top: 5px; letter-spacing: 0.3em; }
 .hero__logo { flex: none; margin-right: 8px; filter: drop-shadow(0 0 28px color-mix(in oklab, var(--accent) 35%, transparent)); }
@@ -406,6 +406,9 @@ body { user-select: none; }
 .mwarn__name .mono { text-transform: none; color: var(--gold); font-size: 11px; margin-left: 4px; }
 .mwarn__reason { color: var(--text-muted); }
 .mwarn__missing { text-transform: none; font-size: 10.5px; letter-spacing: 0.02em; color: var(--text-faint); word-break: break-word; }
+.mwarn__mixin { display: grid; gap: 2px; color: var(--text-muted); word-break: break-word; }
+.mwarn__mixin--error { color: #e0708a; }
+.mwarn__hint { font-size: 11px; color: var(--text-faint); }
 
 
 

@@ -62,7 +62,37 @@ export type ModWarning = {
     missing: string[]
     /** A known break written down in the registry, in the player's language. */
     reason: string | null
+    /** What its mixins aim at that may not work, and its conflicts with other mods. */
+    mixins: MixinIssue[]
 }
+/**
+ * One finding of the mixin check: a mixin aiming at something the Stein Bridge rewrote, at the game's OpenGL or at
+ * Stein's own classes, or clashing with another mod. The texts are in `mixinText.ts`.
+ */
+export type MixinIssue = {
+    code: MixinIssueCode
+    /** It most likely does not work (otherwise it may only behave differently). */
+    error: boolean
+    /** The mixin class ("FovMixin"). */
+    mixin: string
+    /** What it aims at ("EntityRenderer.getFOVModifier"). */
+    target: string
+    /** The other mod, in a conflict. */
+    other: string | null
+    /** What to use instead, from the Bridge's table (English); empty when there is none. */
+    hint: string
+}
+export type MixinIssueCode =
+    | 'gfx'
+    | 'body'
+    | 'redirect'
+    | 'redirectCall'
+    | 'lwjgl'
+    | 'steinClass'
+    | 'bothOverwrite'
+    | 'bothRedirect'
+    | 'overwriteInjected'
+    | 'injectOverwritten'
 /** Something the next Play installs (from is null), updates, or removes (to is null). */
 export type Change = { id: string; name: string; from: string | null; to: string | null; thirdParty: boolean }
 /** A third-party mod source the player added. */
@@ -88,8 +118,6 @@ export type AppState = {
     closeOnPlay: boolean
     news: News | null
     running: boolean
-    /** Whether Stein GFX is enabled. */
-    gfx: boolean
     /** The graphics API Stein GFX draws with (Vulkan is the default). */
     gfxApi: GfxApi
     /** Third-party mod sources. */
@@ -116,8 +144,7 @@ export type RunView = {
     test: boolean
     /** The game's Java ("25.0.4.1"); null before it is installed. */
     java: string | null
-    /** Stein GFX (the new renderer) or the fixed pipeline. */
-    gfx: boolean
+    /** The graphics API the game starts with. */
     api: GfxApi
     memoryGb: number
 }
@@ -150,7 +177,6 @@ export const api = {
     /** Every release with notes, newest first (the "Novidades" page). */
     changelog: () => invoke<ChangeView[]>('changelog'),
     setCloseOnPlay: (value: boolean) => invoke<void>('set_close_on_play', { value }),
-    setGfx: (value: boolean) => invoke<void>('set_gfx', { value }),
     setGfxApi: (value: GfxApi) => invoke<void>('set_gfx_api', { value }),
     setLogTopic: (key: string, value: boolean) => invoke<void>('set_log_topic', { key, value }),
     setJvmArgs: (value: string) => invoke<void>('set_jvm_args', { value }),

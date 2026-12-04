@@ -15,22 +15,33 @@ import java.io.DataOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import javax.imageio.ImageIO;
 
 /**
  * PNG -> Windows .ico (PNG entries from 16 to 256 px), for the executable's icon.
- * Usage: java tools/MakeIco.java input.png output.ico
+ * Usage: java tools/MakeIco.java input.png output.ico [size=small.png ...]
+ * The optional size=file pairs give a hand-tuned master for that size (e.g. 16=icon-small.png with a
+ * thicker ring), used instead of the main input for that entry.
+ * The client icon: java tools/MakeIco.java assets/icon.png launcher/icons/icon.ico
+ *     16=assets/icon-small.png 24=assets/icon-small.png
  */
 public class MakeIco {
 
     public static void main(String[] a) throws Exception {
         BufferedImage src = ImageIO.read(new File(a[0]));
+        Map<Integer, BufferedImage> small = new HashMap<>();
+        for (int i = 2; i < a.length; i++) {
+            int eq = a[i].indexOf('=');
+            small.put(Integer.parseInt(a[i].substring(0, eq)), ImageIO.read(new File(a[i].substring(eq + 1))));
+        }
         int[] sizes = {16, 24, 32, 48, 64, 128, 256};
         List<byte[]> pngs = new ArrayList<>();
         for (int s : sizes) {
             ByteArrayOutputStream b = new ByteArrayOutputStream();
-            ImageIO.write(scale(src, s), "png", b);
+            ImageIO.write(scale(small.getOrDefault(s, src), s), "png", b);
             pngs.add(b.toByteArray());
         }
         try (DataOutputStream out = new DataOutputStream(new FileOutputStream(a[1]))) {

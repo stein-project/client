@@ -78,10 +78,6 @@ function GameSection({ state, refresh }: { state: AppState; refresh: () => void 
         await api.setCloseOnPlay(!state.closeOnPlay)
         refresh()
     }
-    const gfx = async () => {
-        await api.setGfx(!state.gfx)
-        refresh()
-    }
     const pickApi = async (value: GfxApi) => {
         if (value === state.gfxApi) return
         await api.setGfxApi(value)
@@ -101,22 +97,11 @@ function GameSection({ state, refresh }: { state: AppState; refresh: () => void 
                 <div className="row">
                     <div className="row__main">
                         <div className="row__title">
-                            Stein GFX
-                            <span className="row__tag">Novo</span>
-                        </div>
-                        <div className="row__text">O renderer novo do Stein. Desligado, usa o do jogo. Vale na próxima vez que o jogo abrir.</div>
-                    </div>
-                    <button className={'toggle' + (state.gfx ? ' toggle--on' : '')} onClick={gfx} aria-label="Stein GFX" />
-                </div>
-                <div className="row">
-                    <div className="row__main">
-                        <div className="row__title">
                             API gráfica
                         </div>
                         <div className="row__text">
-                            {state.gfx
-                                ? 'O Vulkan é o padrão e o mais rápido. Se não rodar aqui, o jogo usa o OpenGL. Vale na próxima vez que o jogo abrir.'
-                                : 'Só com o Stein GFX ligado.'}
+                            O Vulkan é o padrão e o mais rápido. Se não rodar aqui, o jogo usa o OpenGL. Vale na próxima vez que o
+                            jogo abrir.
                         </div>
                     </div>
                     <div className="seg" role="radiogroup" aria-label="API gráfica">
@@ -126,7 +111,6 @@ function GameSection({ state, refresh }: { state: AppState; refresh: () => void 
                                 role="radio"
                                 aria-checked={state.gfxApi === value}
                                 className={'seg__opt' + (state.gfxApi === value ? ' seg__opt--on' : '')}
-                                disabled={!state.gfx}
                                 onClick={() => pickApi(value)}
                             >
                                 {value === 'vulkan' ? 'Vulkan' : 'OpenGL'}

@@ -13,6 +13,7 @@ import { ErrorText } from '../components/ErrorText'
 import { NoticeCard } from '../components/NoticeCard'
 import { Logo } from '../ds/Brand'
 import { Icon } from '../ds/Icon'
+import { issueText, mixinTexts } from '../mixinText'
 import { previewBusy, previewError, previewWarnings } from '../preview'
 
 /** The Play page: launch button, download progress, crash report, pending updates, notice and news. */
@@ -132,7 +133,7 @@ export function PlayPage({
 
 /** What the next Play runs, in one quiet line under the button: Stein, Java, graphics and memory. */
 function RunSummary({ run }: { run: RunView }) {
-    const graphics = run.gfx ? `Stein GFX · ${run.api === 'vulkan' ? 'Vulkan' : 'OpenGL'}` : 'Fixo · OpenGL'
+    const graphics = `Stein GFX · ${run.api === 'vulkan' ? 'Vulkan' : 'OpenGL'}`
     const items: [string, string][] = [
         ['Stein', run.stein ?? '—'],
         // The game always runs on the bundled Java 25.
@@ -160,7 +161,7 @@ function Hero({ state }: { state: AppState }) {
     const enabled = state.mods.filter((m) => m.enabled).length
     return (
         <div className="hero">
-            <Logo height={150} className="hero__logo" />
+            <Logo height={104} className="hero__logo" />
             <div>
                 <div className="eyebrow">Minecraft 1.8.9</div>
                 <p className="hero__lead">O jogo que você já conhece, com todo o poder do Stein Loader.</p>
@@ -225,12 +226,17 @@ function CrashCard({
 /** How many missing items each mod lists before "e mais N". */
 const MISSING_SHOWN = 4
 
+/** How many mixin findings each mod lists before "e mais N". */
+const MIXINS_SHOWN = 3
+
 /**
- * The check before the game opens found mods the installed Stein Loader may not run. It only warns: the player plays
- * anyway or goes back to change a version.
+ * The check before the game opens found mods the installed Stein Loader may not run, or whose mixins aim at what Stein
+ * rewrote or clash with another mod. It only warns: the player plays anyway or goes back to change a version.
  */
 function ModWarningsCard({ warnings, onPlay, onCancel }: { warnings: ModWarning[]; onPlay: () => void; onCancel: () => void }) {
     const one = warnings.length === 1
+    // Only mixin findings: the mods are not for another version, so the version text would be wrong.
+    const onlyMixins = warnings.every((w) => w.missing.length === 0 && !w.reason)
     return (
         <div className="card crash" role="alert">
             <div className="crash__head">
@@ -240,8 +246,14 @@ function ModWarningsCard({ warnings, onPlay, onCancel }: { warnings: ModWarning[
                         {one ? `${warnings[0].name} pode não funcionar` : `${warnings.length} mods podem não funcionar`}
                     </div>
                     <div className="crash__body">
-                        {one ? 'Foi feito' : 'Foram feitos'} para outra versão do Stein e {one ? 'pode' : 'podem'} falhar ou
-                        fechar o jogo. Você pode jogar assim mesmo ou desligar em Mods.
+                        {onlyMixins ? (
+                            mixinTexts().body[one ? 'one' : 'many']
+                        ) : (
+                            <>
+                                {one ? 'Foi feito' : 'Foram feitos'} para outra versão do Stein e {one ? 'pode' : 'podem'}{' '}
+                                falhar ou fechar o jogo. Você pode jogar assim mesmo ou desligar em Mods.
+                            </>
+                        )}
                     </div>
                     <ul className="mwarn">
                         {warnings.map((w) => (
@@ -255,6 +267,19 @@ function ModWarningsCard({ warnings, onPlay, onCancel }: { warnings: ModWarning[
                                         {w.missing.slice(0, MISSING_SHOWN).join(' · ')}
                                         {w.missing.length > MISSING_SHOWN && ` · e mais ${w.missing.length - MISSING_SHOWN}`}
                                     </span>
+                                )}
+                                {w.mixins.slice(0, MIXINS_SHOWN).map((i) => (
+                                    <span key={`${i.code}:${i.mixin}:${i.target}:${i.other ?? ''}`} className={`mwarn__mixin${i.error ? ' mwarn__mixin--error' : ''}`}>
+                                        {issueText(i)}
+                                        {i.hint && (
+                                            <span className="mwarn__hint">
+                                                {mixinTexts().instead}: {i.hint}
+                                            </span>
+                                        )}
+                                    </span>
+                                ))}
+                                {w.mixins.length > MIXINS_SHOWN && (
+                                    <span className="mwarn__missing">e mais {w.mixins.length - MIXINS_SHOWN}</span>
                                 )}
                             </li>
                         ))}
