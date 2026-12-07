@@ -26,6 +26,7 @@ pub mod paths;
 pub mod progress;
 pub mod registry;
 pub mod settings;
+pub mod skins;
 pub mod sources;
 pub mod stein;
 pub mod steinlog;

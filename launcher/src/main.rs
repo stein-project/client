@@ -303,6 +303,12 @@ fn remove_account(app: State<'_, App>, uuid: String) -> Res<()> {
 
 /// Fetches the official mod list (and the news) and caches it: this is what lets the player pick mods before the
 /// first install. Runs when the launcher opens; without internet, the cached list is kept.
+/// The skin texture of an account (uuid, or name for an offline one), from Mojang; null when there is none.
+#[tauri::command]
+async fn account_skin(who: String) -> Option<String> {
+    stein_core::skins::skin_url(&stein_core::net::client(), &who).await
+}
+
 #[tauri::command]
 async fn load_index(app: State<'_, App>) -> Res<()> {
     let index = stein_core::stein::index(&stein_core::net::client(), &app.root).await.map_err(|e| format!("{e:#}"))?;
@@ -722,6 +728,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             app_state,
+            account_skin,
             load_index,
             add_offline_account,
             open_crash_log,

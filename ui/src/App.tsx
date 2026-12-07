@@ -8,7 +8,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 
-import { Account, api, AppState, onGame, onSelfUpdate, setHeads } from './api'
+import { Account, api, AppState, onGame, onSelfUpdate } from './api'
 import { Head } from './components/Head'
 import { Window } from './components/Window'
 import { Logo, Monogram } from './ds/Brand'
@@ -50,7 +50,6 @@ export function App() {
     const refresh = useCallback(
         () =>
             api.state().then((s) => {
-                setHeads(s.links?.heads)
                 setState(s)
             }),
         [],
