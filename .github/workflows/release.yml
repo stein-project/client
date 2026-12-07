@@ -106,6 +106,9 @@ jobs:
           project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'client' }}
           signing-policy-slug: ${{ env.DRY_RUN == 'true' && 'test-signing' || 'release-signing' }}
           github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          # .signpath/artifact-configuration.xml signs only an executable of exactly this version.
+          parameters: |
+            version: "${{ steps.version.outputs.version }}"
           wait-for-completion: true
           wait-for-completion-timeout-in-seconds: 2700
           output-artifact-directory: signed
