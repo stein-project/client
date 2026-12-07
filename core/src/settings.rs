@@ -14,9 +14,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::paths::Root;
 
-/// Official mods enabled out of the box when the registry has not said which (`defaultMods` in its `stein.json`): only
-/// a reserve for a first start without internet.
-pub const DEFAULT_MODS: &[&str] = &["hud", "connect", "replay"];
+/// Official mods enabled out of the box when the registry has not said which (`defaultMods` in its `stein.json`): none.
+/// Every official mod shows in Mods and the player turns on the ones they want.
+pub const DEFAULT_MODS: &[&str] = &[];
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
@@ -77,13 +77,32 @@ pub fn default_mods(root: &Root) -> Vec<String> {
     from_index.or_else(from_registry).unwrap_or_else(|| DEFAULT_MODS.iter().map(|s| s.to_string()).collect())
 }
 
+/// The enabled mods of someone with no saved settings: [`default_mods`] and the official mods found in the folder.
+fn first_mods(root: &Root) -> Vec<String> {
+    let mut mods = default_mods(root);
+    let present = crate::stein::mod_files(root);
+    if present.is_empty() {
+        return mods;
+    }
+    if let Some(index) = crate::stein::cached_index(root) {
+        for m in index.mods.iter().filter(|m| !m.third_party) {
+            if present.contains_key(&m.mod_id) && !mods.contains(&m.id) {
+                mods.push(m.id.clone());
+            }
+        }
+    }
+    mods
+}
+
 impl Settings {
-    /// The saved settings; without them, the defaults with the official mods the registry enables out of the box.
+    /// The saved settings; without them, the defaults: the official mods the registry enables out of the box, plus
+    /// the official mods already in the mods folder (someone who never changed a setting kept the old defaults
+    /// installed; they stay on instead of being removed now that nothing is on by default).
     pub fn load(root: &Root) -> Settings {
         std::fs::read(root.settings_file())
             .ok()
             .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_else(|| Settings { mods: default_mods(root), ..Settings::default() })
+            .unwrap_or_else(|| Settings { mods: first_mods(root), ..Settings::default() })
     }
 
     /// Writes atomically (temporary file, then rename) so the settings are never left half-written.
