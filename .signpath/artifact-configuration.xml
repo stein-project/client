@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The SignPath artifact configuration of the "client" project (paste it in SignPath: Projects > client > Artifact
+  configurations). The release workflow uploads SteinClient.exe as a GitHub artifact, a ZIP with the executable at its
+  root, and passes the version (Cargo.toml, also in tauri's product and file version) as the "version" parameter: only
+  an executable named Stein Client, of that exact version, gets signed.
+-->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <parameters>
+    <parameter name="version" required="true" />
+  </parameters>
+  <zip-file>
+    <pe-file path="SteinClient.exe" product-name="Stein Client" product-version="${version}" file-version="${version}" original-filename="SteinClient.exe">
+      <authenticode-sign hash-algorithm="sha256" description="Stein Client" description-url="https://stein-project.github.io" />
+    </pe-file>
+  </zip-file>
+</artifact-configuration>

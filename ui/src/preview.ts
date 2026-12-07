@@ -145,6 +145,8 @@ export async function mockInvoke(cmd: string): Promise<unknown> {
                 { id: 'steincombat', name: 'Combat', version: '0.1.30', date: '2026-11-03', inUse: true, thirdParty: true, notes: '# Combat 0.1.30: só o clã é escudo\n\nAliados do clã sempre visíveis.\n\n- **Fantasmas** de mod a 8%.' },
                 { id: 'pack', name: 'Stein', version: '0.1.43', date: '2026-11-03', inUse: false, thirdParty: false, notes: '# Stein Loader 0.1.43: clã no Combat\n\nAjustes para o Combat.\n\n- **Componentes**: Stein Bridge 0.1.28 e Stein Loader 0.1.31.' },
             ]
+        case 'account_skin':
+            return null
         case 'login_begin':
             return { userCode: 'K7Q2-M9XP', verificationUri: 'https://www.microsoft.com/link', expiresIn: 900 }
         case 'login_finish':
