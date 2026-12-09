@@ -3948,7 +3948,7 @@ checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
 
 [[package]]
 name = "stein-client"
-version = "0.3.13"
+version = "0.3.14"
 dependencies = [
  "anyhow",
  "open",
@@ -3962,7 +3962,7 @@ dependencies = [
 
 [[package]]
 name = "stein-client-auth"
-version = "0.3.13"
+version = "0.3.14"
 dependencies = [
  "anyhow",
  "keyring",
@@ -3976,7 +3976,7 @@ dependencies = [
 
 [[package]]
 name = "stein-core"
-version = "0.3.13"
+version = "0.3.14"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
