@@ -4,8 +4,8 @@
 #
 # Copyright (c) 2026 Breno Xavier
 #
-# Releases the Stein Client (SteinClient.exe, update.json and THIRD-PARTY-NOTICES.txt) as a release of this
-# repository.
+# Releases the Stein Client (SteinClient.exe, SteinClient.AppImage, update.json and THIRD-PARTY-NOTICES.txt) as a
+# release of this repository.
 #
 #   git tag v0.2.7 && git push origin v0.2.7      the tag must be v<version of Cargo.toml ([workspace.package])>
 #
@@ -15,8 +15,10 @@
 # On a tag:
 #   1. the changelog is required before anything is built: changelog/<version>.en_US.md (.pt_BR.md optional);
 #   2. tools/client.sh builds the interface and the launcher; update.json says the version, the sha256 of the
-#      executable and where to download it ("base": this version's release here);
-#   3. release v<version> here with SteinClient.exe, update.json and THIRD-PARTY-NOTICES.txt. Stein Clients 0.3.1 and
+#      executable and where to download it ("base": this version's release here). The linux job builds the AppImage,
+#      and its sha256 goes into the same update.json under "linux", which the Linux launcher reads to update itself;
+#   3. release v<version> here with SteinClient.exe, SteinClient.AppImage, update.json and THIRD-PARTY-NOTICES.txt.
+#      Stein Clients 0.3.1 and
 #      0.3.2 read releases/latest/download/update.json here to update themselves (0.3.0 reads the frozen
 #      Stein-Project/stein-client, whose last update.json points here). Never attach a client.json to a release
 #      again: launchers up to 0.2.9 read that name there and must stay on 0.2.9;
@@ -49,8 +51,52 @@ defaults:
     shell: bash
 
 jobs:
+  # The Linux launcher, as an AppImage (see the linux job of build.yml). It only builds: the release job publishes it.
+  linux:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: System libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev file
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: cargo-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: cargo-${{ runner.os }}-
+      - name: Interface
+        working-directory: ui
+        run: npm ci --no-audit --no-fund && npm run build
+      - name: AppImage
+        working-directory: launcher
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+        run: |
+          npx --yes @tauri-apps/cli@2.12.0 build --ci --bundles appimage \
+            --config '{"bundle":{"active":true,"targets":["appimage"]}}' -- --locked
+          mkdir -p ../dist-linux
+          cp ../target/release/bundle/appimage/*.AppImage ../dist-linux/SteinClient.AppImage
+          ls -la ../dist-linux
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-appimage
+          path: dist-linux/SteinClient.AppImage
+          if-no-files-found: error
+          retention-days: 1
+
   release:
-    # The launcher is a Windows program, and Tauri builds for the system it runs on.
+    # The Windows launcher is built here, and Tauri builds for the system it runs on.
+    needs: linux
     runs-on: windows-latest
     timeout-minutes: 60
     env:
@@ -121,12 +167,27 @@ jobs:
           grep -q "$sha" build/client/update.json
           cat build/client/update.json
 
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-appimage
+          path: build/client
+
+      # The AppImage is not signed (Linux has no such check), so its sha256 is final here.
+      - name: AppImage in update.json
+        run: |
+          set -euo pipefail
+          sha="$(sha256sum build/client/SteinClient.AppImage | cut -d' ' -f1)"
+          jq --arg sha "$sha" '.files.linux = {"SteinClient.AppImage": $sha}' build/client/update.json > update.tmp
+          mv update.tmp build/client/update.json
+          cat build/client/update.json
+
       - name: Files and notes
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           mkdir dist
-          cp build/client/SteinClient.exe build/client/update.json THIRD-PARTY-NOTICES.txt dist/
+          cp build/client/SteinClient.exe build/client/SteinClient.AppImage build/client/update.json \
+            THIRD-PARTY-NOTICES.txt dist/
           # Launchers up to 0.2.9 must not find a client.json in a newer release.
           test ! -e dist/client.json
           ch=changelog/$VERSION.en_US.md
@@ -143,8 +204,12 @@ jobs:
             echo "Stein Loader, Java and the official mods into \`%APPDATA%\\.steinclient\`. Every time it opens, it checks for a"
             echo "new version of itself and updates before starting."
             echo
+            echo "**Linux:** download \`SteinClient.AppImage\`, make it executable (\`chmod +x SteinClient.AppImage\`) and run"
+            echo "it. The files go to \`~/.steinclient\`, and the Microsoft login is kept in the desktop's keyring (GNOME"
+            echo "Keyring, KWallet or another Secret Service)."
+            echo
             echo "Original Minecraft only: the game files come from Mojang, straight to your computer, and the game only starts"
-            echo "once an account that owns it is in the launcher. You only need \`SteinClient.exe\`: \`update.json\` is what the"
+            echo "once an account that owns it is in the launcher. You only need \`SteinClient.exe\` (or the AppImage): \`update.json\` is what the"
             echo "launcher reads to update itself, and \`THIRD-PARTY-NOTICES.txt\` lists the licences of the open source"
             echo "software inside it."
             echo

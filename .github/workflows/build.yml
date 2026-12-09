@@ -4,8 +4,8 @@
 #
 # Copyright (c) 2026 Breno Xavier
 #
-# Builds the Stein Client (the React + Vite interface and the Rust + Tauri launcher) and runs the Rust tests, on
-# Windows: the launcher is a Windows program, and Tauri builds for the system it runs on.
+# Builds the Stein Client (the React + Vite interface and the Rust + Tauri launcher) and runs the Rust tests: on
+# Windows, where it is released, and on Linux (job "linux"); Tauri builds for the system it runs on.
 name: build
 
 on:
@@ -49,3 +49,53 @@ jobs:
         run: npm ci --no-audit --no-fund && npm run build
       - name: Build and test
         run: cargo test --workspace --locked
+
+  # The same launcher for Linux, as an AppImage kept as an artifact for testing (it is not released yet). Built on
+  # the oldest Ubuntu GitHub offers, so it runs on that glibc (2.35) and newer: Ubuntu 22.04, Mint 21, Debian 12,
+  # Fedora, Arch.
+  linux:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: System libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev file
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: cargo-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: cargo-${{ runner.os }}-
+      - name: Interface
+        working-directory: ui
+        run: npm ci --no-audit --no-fund && npm run build
+      - name: Test
+        run: cargo test --workspace --locked
+      # An AppImage: one file to download and run, like SteinClient.exe, with WebKitGTK and the rest of the window's
+      # libraries inside (a plain executable needs the distribution's own). Bundling stays off in tauri.conf.json, so
+      # the Windows build is unchanged; it is turned on here for this target only. The AppImage tools run extracted:
+      # no FUSE needed on the runner.
+      - name: AppImage
+        working-directory: launcher
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+        run: |
+          npx --yes @tauri-apps/cli@2.12.0 build --ci --bundles appimage \
+            --config '{"bundle":{"active":true,"targets":["appimage"]}}' -- --locked
+          mkdir -p ../dist-linux
+          cp ../target/release/bundle/appimage/*.AppImage ../dist-linux/SteinClient.AppImage
+          ls -la ../dist-linux
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SteinClient-linux-x86_64
+          path: dist-linux/SteinClient.AppImage
+          if-no-files-found: error

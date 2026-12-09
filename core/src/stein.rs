@@ -525,6 +525,7 @@ async fn install(root: &Root, wanted: &Index, http: &reqwest::Client, report: &R
         for (dir, need) in [(&tool, need_tool), (&game_rt, need_game)] {
             if need {
                 unzip(&zip, dir)?;
+                runtime_executable(dir)?;
                 std::fs::write(dir.join(RUNTIME_MARK), format!("{rt_sha}\n"))?;
             }
         }
@@ -658,6 +659,29 @@ fn sums(text: &[u8]) -> BTreeMap<String, String> {
             Some((name.to_string(), sha.to_lowercase()))
         })
         .collect()
+}
+
+/// Makes the runtime's programs executable: `bin/*` and the helpers in `lib/` the JVM starts processes with. The
+/// Linux and macOS runtimes are zipped on Windows, and their entries carry mode 644, so `bin/java` came out of the zip
+/// unable to run. Nothing to do on Windows.
+fn runtime_executable(dir: &Path) -> Result<()> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mut files = Vec::new();
+        if let Ok(bin) = std::fs::read_dir(dir.join("bin")) {
+            files.extend(bin.flatten().map(|e| e.path()));
+        }
+        files.extend(["jspawnhelper", "jexec"].iter().map(|n| dir.join("lib").join(n)));
+        for f in files.into_iter().filter(|f| f.is_file()) {
+            let mode = std::fs::metadata(&f)?.permissions().mode();
+            std::fs::set_permissions(&f, std::fs::Permissions::from_mode(mode | 0o755))
+                .with_context(|| format!("could not make {} executable", f.display()))?;
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = dir;
+    Ok(())
 }
 
 /// Extracts a zip into a clean folder (whatever was there is removed), making sure nothing escapes it.

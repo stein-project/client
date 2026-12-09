@@ -61,13 +61,27 @@ fn parse_manifest(bytes: &[u8]) -> Result<ClientManifest> {
     Ok(m)
 }
 
-/// The Stein Client executable names on this OS.
+/// The Stein Client executable names on this OS: `.exe` on Windows, the AppImage on Linux.
 pub fn exe_name(which: &str) -> String {
     if cfg!(windows) {
         format!("{which}.exe")
+    } else if cfg!(target_os = "linux") {
+        format!("{which}.AppImage")
     } else {
         which.to_string()
     }
+}
+
+/// The launcher's own file, the one the player downloaded and a self-update replaces. On Linux the launcher is an
+/// AppImage: the running executable sits in its mount point (read-only, gone when it exits), and the file itself is
+/// in `APPIMAGE`, which the AppImage runtime sets.
+pub fn own_executable() -> std::io::Result<PathBuf> {
+    if cfg!(target_os = "linux") {
+        if let Some(image) = std::env::var_os("APPIMAGE").map(PathBuf::from).filter(|p| p.is_file()) {
+            return Ok(image);
+        }
+    }
+    std::env::current_exe()
 }
 
 /// Where the updater from versions up to 0.1.2 lived (the launcher deletes it).
@@ -125,8 +139,25 @@ pub async fn replace_file(
     new.push(".new");
     let new = PathBuf::from(new);
     net::download(http, &format!("{}/{}", m.base, exe_name(which)), &new, &hash, on_bytes).await?;
+    executable(&new)?;
     install_file(&new, target)?;
     Ok(true)
+}
+
+/// A downloaded file is created without the execute bit, and on Linux the swapped-in AppImage would then not start
+/// the next time. Windows has no such bit.
+fn executable(file: &Path) -> Result<()> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mut perms = std::fs::metadata(file)?.permissions();
+        perms.set_mode(perms.mode() | 0o755);
+        std::fs::set_permissions(file, perms)
+            .with_context(|| format!("could not make {} executable", file.display()))?;
+    }
+    #[cfg(not(unix))]
+    let _ = file;
+    Ok(())
 }
 
 /// Puts `new` in place of `target`, even if `target` is the running executable.
@@ -174,5 +205,18 @@ mod newer_tests {
         assert!(super::parse_manifest(json("https://github.com/x/y/releases/download/v0.3.0").as_bytes()).is_ok());
         assert!(super::parse_manifest(json("http://example.com").as_bytes()).is_err());
         assert!(super::parse_manifest(json("file:///C:/x").as_bytes()).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn downloaded_executable_can_run() {
+        use std::os::unix::fs::PermissionsExt;
+        let file = std::env::temp_dir().join(format!("stein-exec-test-{}", std::process::id()));
+        std::fs::write(&file, b"x").unwrap();
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o644)).unwrap();
+        super::executable(&file).unwrap();
+        let mode = std::fs::metadata(&file).unwrap().permissions().mode();
+        let _ = std::fs::remove_file(&file);
+        assert_eq!(mode & 0o777, 0o755);
     }
 }

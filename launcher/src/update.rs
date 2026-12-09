@@ -33,7 +33,7 @@ pub fn self_update(handle: AppHandle, root: Root, hops: u32) {
         return;
     }
     tauri::async_runtime::spawn(async move {
-        let Ok(exe) = std::env::current_exe() else { return };
+        let Ok(exe) = stein_core::update::own_executable() else { return };
         let clean = stein_core::update::clean_old;
         clean(&exe);
         let _ = std::fs::remove_file(stein_core::update::updater_exe(&root));

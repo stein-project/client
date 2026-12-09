@@ -14,4 +14,13 @@ serde_json.workspace = true
 tokio.workspace = true
 reqwest.workspace = true
 md-5 = "0.10"
-keyring = { version = "3", features = ["windows-native", "apple-native", "linux-native"] }
+# Linux: the desktop's Secret Service (GNOME Keyring, KWallet), which keeps the account across reboots, with the
+# kernel keyring in front of it; "linux-native" alone was the kernel keyring only, emptied at every logout. libdbus
+# is built in ("vendored"), so the launcher does not depend on the distribution's.
+keyring = { version = "3", features = [
+    "windows-native",
+    "apple-native",
+    "linux-native-sync-persistent",
+    "crypto-rust",
+    "vendored",
+] }
