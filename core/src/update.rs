@@ -61,13 +61,27 @@ fn parse_manifest(bytes: &[u8]) -> Result<ClientManifest> {
     Ok(m)
 }
 
-/// The Stein Client executable names on this OS.
+/// The Stein Client executable names on this OS: `.exe` on Windows, the AppImage on Linux.
 pub fn exe_name(which: &str) -> String {
     if cfg!(windows) {
         format!("{which}.exe")
+    } else if cfg!(target_os = "linux") {
+        format!("{which}.AppImage")
     } else {
         which.to_string()
     }
+}
+
+/// The launcher's own file, the one the player downloaded and a self-update replaces. On Linux the launcher is an
+/// AppImage: the running executable sits in its mount point (read-only, gone when it exits), and the file itself is
+/// in `APPIMAGE`, which the AppImage runtime sets.
+pub fn own_executable() -> std::io::Result<PathBuf> {
+    if cfg!(target_os = "linux") {
+        if let Some(image) = std::env::var_os("APPIMAGE").map(PathBuf::from).filter(|p| p.is_file()) {
+            return Ok(image);
+        }
+    }
+    std::env::current_exe()
 }
 
 /// Where the updater from versions up to 0.1.2 lived (the launcher deletes it).

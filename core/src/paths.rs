@@ -32,7 +32,7 @@ impl Root {
     /// Portable if the marker is next to the running executable (its folder, or the path the marker holds),
     /// otherwise the default.
     pub fn detect() -> Root {
-        if let Some(exe_dir) = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf)) {
+        if let Some(exe_dir) = crate::update::own_executable().ok().and_then(|e| e.parent().map(Path::to_path_buf)) {
             let mark = exe_dir.join(PORTABLE_MARK);
             if mark.is_file() {
                 // An unreadable marker still means portable: the folder falls back to the executable's own.

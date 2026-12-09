@@ -712,7 +712,7 @@ fn main() {
                 tauri::async_runtime::spawn(async {
                     for _ in 0..5 {
                         tokio::time::sleep(std::time::Duration::from_secs(2)).await;
-                        if let Ok(exe) = std::env::current_exe() {
+                        if let Ok(exe) = stein_core::update::own_executable() {
                             stein_core::update::clean_old(&exe);
                         }
                     }
