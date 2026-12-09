@@ -139,8 +139,25 @@ pub async fn replace_file(
     new.push(".new");
     let new = PathBuf::from(new);
     net::download(http, &format!("{}/{}", m.base, exe_name(which)), &new, &hash, on_bytes).await?;
+    executable(&new)?;
     install_file(&new, target)?;
     Ok(true)
+}
+
+/// A downloaded file is created without the execute bit, and on Linux the swapped-in AppImage would then not start
+/// the next time. Windows has no such bit.
+fn executable(file: &Path) -> Result<()> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mut perms = std::fs::metadata(file)?.permissions();
+        perms.set_mode(perms.mode() | 0o755);
+        std::fs::set_permissions(file, perms)
+            .with_context(|| format!("could not make {} executable", file.display()))?;
+    }
+    #[cfg(not(unix))]
+    let _ = file;
+    Ok(())
 }
 
 /// Puts `new` in place of `target`, even if `target` is the running executable.
@@ -188,5 +205,18 @@ mod newer_tests {
         assert!(super::parse_manifest(json("https://github.com/x/y/releases/download/v0.3.0").as_bytes()).is_ok());
         assert!(super::parse_manifest(json("http://example.com").as_bytes()).is_err());
         assert!(super::parse_manifest(json("file:///C:/x").as_bytes()).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn downloaded_executable_can_run() {
+        use std::os::unix::fs::PermissionsExt;
+        let file = std::env::temp_dir().join(format!("stein-exec-test-{}", std::process::id()));
+        std::fs::write(&file, b"x").unwrap();
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o644)).unwrap();
+        super::executable(&file).unwrap();
+        let mode = std::fs::metadata(&file).unwrap().permissions().mode();
+        let _ = std::fs::remove_file(&file);
+        assert_eq!(mode & 0o777, 0o755);
     }
 }
