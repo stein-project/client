@@ -541,13 +541,17 @@ async fn play_inner(
     let root = app.root.clone();
     let settings = Settings::load(&root);
     let store = stein_core::accounts(&root);
-    let uuid = settings
+    // The same account the screen shows: the chosen one if it still exists, else the first (the chosen one may have
+    // been removed from the shared account store by another launcher).
+    let accounts = store.accounts();
+    let account = settings
         .account
-        .clone()
-        .or_else(|| store.accounts().first().map(|a| a.uuid.clone()))
+        .as_ref()
+        .and_then(|u| accounts.iter().find(|a| &a.uuid == u))
+        .or_else(|| accounts.first())
+        .cloned()
         .ok_or("Entre com uma conta Microsoft primeiro.")?;
-    let account =
-        store.accounts().into_iter().find(|a| a.uuid == uuid).ok_or("Entre com uma conta Microsoft primeiro.")?;
+    let uuid = account.uuid.clone();
     let report = reporter(handle);
     stein_core::prepare(&root, &report).await.map_err(|e| stein_core::friendly::logged(&root, "launcher.log", &e))?;
     report(Progress::new("Conferindo os mods"));
