@@ -26,8 +26,8 @@ The Stein Client sends nothing about you anywhere. It talks only to the services
   mods and the launcher's own updates, and the Stein registry, which says what is current (signed files, read with no
   information about you).
 - **Third-party mod sources you add**: wherever their author hosts them (only after you confirm the warning).
-- **mc-heads.net** (or the head service the registry names): the skin heads shown next to your accounts. It
-  receives each account's uuid, which is how it knows whose head to draw.
+- **Mojang's skin services** (`api.mojang.com`, `sessionserver.mojang.com`, `textures.minecraft.net`): the skin of
+  each account, for the head shown next to it (the same public profile any server you join reads).
 
 No analytics, no telemetry, no ads.
 

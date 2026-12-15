@@ -196,18 +196,11 @@ export const onProgress = (f: (p: Progress) => void): Promise<UnlistenFn> =>
 /** Payload is "running", "closed" or "crashed:<exit code>". */
 export const onGame = (f: (s: string) => void): Promise<UnlistenFn> => listen<string>('game', (e) => f(e.payload))
 
-/** The head image service when the registry has not said one yet. */
-const DEFAULT_HEADS = 'https://mc-heads.net/avatar/{uuid}/{size}'
-let heads = DEFAULT_HEADS
-
-/** Uses the registry's head image service (https only, with `{uuid}`), or goes back to the built-in one. */
-export const setHeads = (template: string | undefined) => {
-    heads = template && template.startsWith('https://') && template.includes('{uuid}') ? template : DEFAULT_HEADS
-}
-
-/** The player's head rendered from their skin; offline, callers fall back to the name's initial. */
-export const headUrl = (uuid: string, size = 64) =>
-    heads.replace('{uuid}', encodeURIComponent(uuid)).replace('{size}', String(size))
+/**
+ * The skin texture of an account (its uuid, or the name of an offline one), asked of Mojang by the launcher: no other
+ * service learns which accounts are here. Null when there is none; the head then shows the name's initial.
+ */
+export const accountSkin = (who: string) => invoke<string | null>('account_skin', { who })
 
 /**
  * The launcher is about to update itself to the given version: it swaps its own executable and relaunches it. An
