@@ -14,6 +14,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod update;
+#[cfg(windows)]
+mod window_icon;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -714,6 +716,16 @@ fn main() {
             crash_log: Mutex::new(None),
         })
         .setup(move |app| {
+            #[cfg(windows)]
+            if let Some(window) = app.get_webview_window("main") {
+                window_icon::apply(&window);
+                let moved = window.clone();
+                window.on_window_event(move |event| {
+                    if let tauri::WindowEvent::ScaleFactorChanged { .. } = event {
+                        window_icon::apply(&moved);
+                    }
+                });
+            }
             if hops < update::MAX_UPDATE_HOPS {
                 update::self_update(app.handle().clone(), root.clone(), hops);
             }

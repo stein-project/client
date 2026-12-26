@@ -88,7 +88,7 @@ from the command line, with no interface.
 | `launcher/` | `SteinClient.exe`: the Tauri app and the commands the interface calls |
 | `ui/` | the interface (React + Vite + TypeScript) and its design system (`ui/src/ds`) |
 | `changelog/` | the release notes of each version |
-| `tools/` | the release build (`client.sh`), the third-party notices (`notices.sh`) and the Windows icon (`MakeIco.java`) |
+| `tools/` | the release build (`client.sh`), the third-party notices (`notices.sh`) and the icons (`MakeIcons.java`) |
 
 ## Contributing
 
