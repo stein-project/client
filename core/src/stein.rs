@@ -212,7 +212,7 @@ fn parse_index(raw: &serde_json::Value) -> Result<Index> {
         .to_string();
     let mods: Vec<IndexMod> = serde_json::from_value(raw["mods"].clone()).unwrap_or_default();
     let n = &raw["news"];
-    let lang = |v: &serde_json::Value| v["pt_BR"].as_str().or(v["en_US"].as_str()).unwrap_or("").to_string();
+    let lang = |v: &serde_json::Value| crate::lang::from_map(|k| v[k].as_str(), None).unwrap_or("").to_string();
     let news = n.is_object().then(|| News {
         title: lang(&n["title"]),
         text: lang(&n["text"]),
@@ -331,7 +331,7 @@ pub fn remove_disabled(root: &Root, mods: &[IndexMod], enabled: &[String]) -> Re
 }
 
 /// The mods in the folder: id inside the `.steinmod` -> (version, file).
-fn mod_paths(root: &Root) -> std::collections::HashMap<String, (String, PathBuf)> {
+pub(crate) fn mod_paths(root: &Root) -> std::collections::HashMap<String, (String, PathBuf)> {
     let mut out = std::collections::HashMap::new();
     for e in std::fs::read_dir(root.mods()).into_iter().flatten().flatten() {
         let p = e.path();
@@ -445,7 +445,7 @@ async fn sync_mods(
                 m.file
             );
         }
-        let step = format!("Baixando {} {}", m.name, m.version);
+        let step = format!("{} {} {}", crate::lang::pick("Baixando", "Downloading", "Descargando"), m.name, m.version);
         download_counted(http, &m.url, &dest, &Hash::Sha256(m.sha256.clone()), &step, report).await?;
         // The mod that arrived must be the one the index named (an index cannot swap one mod for another).
         let inside = mod_manifest(&dest).map(|(id, _)| id);
@@ -493,7 +493,11 @@ async fn install(root: &Root, wanted: &Index, http: &reqwest::Client, report: &R
     let http = http.clone();
     let tag = wanted.loader_tag();
     let base = format!("{RELEASES}/{tag}");
-    report(Progress::new("Conferindo o Stein Loader"));
+    report(Progress::new(crate::lang::pick(
+        "Conferindo o Stein Loader",
+        "Checking the Stein Loader",
+        "Comprobando el Stein Loader",
+    )));
     let sums = sums(&net::fetch(&http, &format!("{base}/SHA256SUMS.txt")).await?);
     let sum = |name: &str| -> Result<String> {
         sums.get(name).cloned().ok_or_else(|| anyhow!("{name} missing from SHA256SUMS.txt of {tag}"))
@@ -516,12 +520,12 @@ async fn install(root: &Root, wanted: &Index, http: &reqwest::Client, report: &R
                 &format!("{base}/{rt_name}"),
                 &zip,
                 &Hash::Sha256(rt_sha.clone()),
-                "Baixando o Java 25",
+                crate::lang::pick("Baixando o Java 25", "Downloading Java 25", "Descargando Java 25"),
                 report,
             )
             .await?;
         }
-        report(Progress::new("Preparando o Java 25"));
+        report(Progress::new(crate::lang::pick("Preparando o Java 25", "Preparing Java 25", "Preparando Java 25")));
         for (dir, need) in [(&tool, need_tool), (&game_rt, need_game)] {
             if need {
                 unzip(&zip, dir)?;
@@ -540,13 +544,16 @@ async fn install(root: &Root, wanted: &Index, http: &reqwest::Client, report: &R
             &format!("{base}/SteinLoader-Installer.jar"),
             &jar,
             &jar_hash,
-            "Baixando o Stein Loader",
+            crate::lang::pick("Baixando o Stein Loader", "Downloading the Stein Loader", "Descargando el Stein Loader"),
             report,
         )
         .await?;
     }
 
-    report(Progress::new(format!("Instalando o Stein Loader {label}")));
+    report(Progress::new(format!(
+        "{} {label}",
+        crate::lang::pick("Instalando o Stein Loader", "Installing the Stein Loader", "Instalando el Stein Loader")
+    )));
     run_installer(root, &java_bin(&tool, false), &jar, report).await?;
     std::fs::write(
         installed_marker(root),
@@ -592,7 +599,7 @@ async fn run_installer(root: &Root, java: &Path, jar: &Path, report: &Report) ->
         .arg("--mc")
         .arg(root.dir())
         .arg("--lang")
-        .arg("pt")
+        .arg(crate::lang::current().installer_code())
         // The installer only handles the Loader ("keep" neither downloads nor removes mods): mods come via
         // `sync_mods`.
         .arg("--mods")
@@ -610,7 +617,9 @@ async fn run_installer(root: &Root, java: &Path, jar: &Path, report: &Report) ->
     let out = child.stdout.take().unwrap();
     let err = child.stderr.take().unwrap();
     let r = report.clone();
-    let step = "Instalando o Stein Loader".to_string();
+    let step =
+        crate::lang::pick("Instalando o Stein Loader", "Installing the Stein Loader", "Instalando el Stein Loader")
+            .to_string();
     let log = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
     let log2 = log.clone();
     let reader = tokio::spawn(async move {

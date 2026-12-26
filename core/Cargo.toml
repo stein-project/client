@@ -20,8 +20,13 @@ base64.workspace = true
 ed25519-dalek.workspace = true
 zip.workspace = true
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
+regex = "1"
 stein-client-auth = { path = "../auth" }
 
 [[bin]]
 name = "stein-cli"
 path = "src/bin/stein-cli.rs"
+
+[target.'cfg(windows)'.dependencies]
+# The total memory for the report's system.txt (GlobalMemoryStatusEx); already in the build through Tauri.
+windows-sys = { version = "0.59", features = ["Win32_System_SystemInformation"] }

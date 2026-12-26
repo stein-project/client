@@ -9,10 +9,11 @@
 import { invoke as tauriInvoke } from '@tauri-apps/api/core'
 import { listen as tauriListen, UnlistenFn } from '@tauri-apps/api/event'
 
+import type { LangChoice } from './i18n'
 import { inTauri, mockInvoke } from './preview'
 
 const invoke = <T,>(cmd: string, args?: Record<string, unknown>): Promise<T> =>
-    (inTauri ? tauriInvoke<T>(cmd, args) : (mockInvoke(cmd) as Promise<T>))
+    (inTauri ? tauriInvoke<T>(cmd, args) : (mockInvoke(cmd, args) as Promise<T>))
 const listen = <T,>(event: string, f: (e: { payload: T }) => void): Promise<UnlistenFn> =>
     inTauri ? tauriListen<T>(event, f) : Promise.resolve(() => {})
 
@@ -135,7 +136,48 @@ export type AppState = {
     testVersions: boolean
     /** What the next Play runs. */
     run: RunView
+    /** The interface language chosen: "auto" (the system's) or a language. */
+    language: LangChoice
+    /** Diagnostic mode: the game records with Java Flight Recorder from boot. */
+    diagnostic: boolean
 }
+
+/** New lines of the game's session log (`logs/stein/latest.log`). */
+export type ConsoleChunk = {
+    /** The session's identity; pass it back with the offset. */
+    id: string
+    offset: number
+    lines: string[]
+    /** A new session started: the lines replace what is shown. */
+    reset: boolean
+    /** There is a session log at all. */
+    exists: boolean
+}
+
+/** An archived game session (`logs/stein/<date>-<n>.zip`). */
+export type ConsoleSession = { name: string; size: number; modified: number }
+
+/** One graphics mode measured by the benchmark. */
+export type BenchResult = { mode: string; fps: number; low1: number }
+
+/** The game's `logs/stein/bench-status.json`. */
+export type BenchStatus = {
+    session: string
+    state: 'opening' | 'running' | 'reopening' | 'done' | 'failed' | string
+    mode: string
+    modesLeft: string[]
+    part: string
+    partIndex: number
+    parts: number
+    event: string
+    report: string | null
+    results: BenchResult[]
+    pid: number | null
+    time: number
+}
+
+/** The benchmark's status; `stale` when it is not finished and the game has not written for a minute. */
+export type BenchView = { status: BenchStatus | null; stale: boolean }
 
 /** What the next Play runs, for the summary under the button. */
 export type RunView = {
@@ -186,7 +228,24 @@ export const api = {
      */
     play: (debug = false, anyway = false) => invoke<ModWarning[]>('play', { debug, anyway }),
     openCrashLog: () => invoke<void>('open_crash_log'),
-    openPath: (kind: 'game' | 'mods' | 'logs' | 'steinlogs' | 'screenshots') => invoke<void>('open_path', { kind }),
+    openPath: (kind: 'game' | 'mods' | 'logs' | 'steinlogs' | 'screenshots' | 'reports' | 'launcherlogs') =>
+        invoke<void>('open_path', { kind }),
+    /** Saves the language choice. */
+    setLanguage: (value: LangChoice) => invoke<void>('set_language', { value }),
+    /** Tells the launcher the language in effect (for its own texts and the installer's). */
+    useLanguage: (lang: string) => invoke<void>('use_language', { lang }),
+    setDiagnostic: (value: boolean) => invoke<void>('set_diagnostic', { value }),
+    /** The game's session log after `offset` (pass back the `id` and `offset` of the last chunk). */
+    consoleRead: (id: string, offset: number) => invoke<ConsoleChunk>('console_read', { id, offset }),
+    consoleSessions: () => invoke<ConsoleSession[]>('console_sessions'),
+    consoleSession: (name: string) => invoke<string[]>('console_session', { name }),
+    /** Prepares and opens the game in benchmark mode; the launcher stays open. */
+    benchStart: () => invoke<void>('bench_start'),
+    benchStatus: () => invoke<BenchView>('bench_status'),
+    benchCancel: () => invoke<void>('bench_cancel'),
+    benchOpenReport: () => invoke<void>('bench_open_report'),
+    /** Builds the report zip, shows it in the file manager and returns its path. */
+    makeReport: () => invoke<string>('make_report'),
     openUrl: (url: string) => invoke<void>('open_url', { url }),
 }
 

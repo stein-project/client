@@ -8,11 +8,14 @@
 
 import { useState } from 'react'
 
+import { useT } from '../i18n'
+
 /**
  * An error from the Rust side: the first line is meant for the player; the rest (paths, URLs, the error chain) stays
  * collapsed under "Details" so it can be copied and sent to whoever is helping.
  */
 export function ErrorText({ error, className = 'status status--err' }: { error: string; className?: string }) {
+    const t = useT()
     const [open, setOpen] = useState(false)
     const cut = error.indexOf('\n')
     const head = cut < 0 ? error : error.slice(0, cut)
@@ -23,7 +26,7 @@ export function ErrorText({ error, className = 'status status--err' }: { error: 
             {detail && (
                 <>
                     <button className="err__more" onClick={() => setOpen(!open)}>
-                        {open ? 'Ocultar detalhes' : 'Detalhes'}
+                        {open ? t('common.hideDetails') : t('common.details')}
                     </button>
                     {open && <pre className="err__detail">{detail}</pre>}
                 </>

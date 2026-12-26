@@ -155,17 +155,36 @@ pub fn allowed_url(url: &str) -> bool {
 pub fn url_from_paste(text: &str) -> Result<String> {
     let text = text.trim();
     let url = if text.starts_with('{') {
-        let json: serde_json::Value = serde_json::from_str(text).map_err(|_| anyhow!("Isso não é um JSON válido."))?;
+        let json: serde_json::Value = serde_json::from_str(text).map_err(|_| {
+            anyhow!(crate::lang::pick(
+                "Isso não é um JSON válido.",
+                "This is not valid JSON.",
+                "Esto no es un JSON válido."
+            ))
+        })?;
         json["source"]
             .as_str()
-            .ok_or_else(|| anyhow!("Esse JSON não diz de onde se atualizar (falta o campo \"source\")."))?
+            .ok_or_else(|| {
+                anyhow!(crate::lang::pick(
+                    "Esse JSON não diz de onde se atualizar (falta o campo \"source\").",
+                    "This JSON does not say where to update from (the \"source\" field is missing).",
+                    "Este JSON no dice de dónde actualizarse (falta el campo \"source\").",
+                ))
+            })?
             .trim()
             .to_string()
     } else {
         text.to_string()
     };
     if url.is_empty() || url.contains(char::is_whitespace) {
-        bail!("Cole o link do índice de mods (steinmods.json) ou o JSON dele.");
+        bail!(
+            "{}",
+            crate::lang::pick(
+                "Cole o link do índice de mods (steinmods.json) ou o JSON dele.",
+                "Paste the link to the mod index (steinmods.json) or its JSON.",
+                "Pega el enlace del índice de mods (steinmods.json) o su JSON.",
+            )
+        );
     }
     if !allowed_url(&url) {
         bail!("O link do índice precisa começar com https://");
@@ -333,8 +352,16 @@ pub fn remove(root: &Root, url: &str) -> Result<()> {
     // open), nothing changes.
     if let Some(index) = crate::stein::cached_index(root) {
         let files: Vec<String> = index.mods.iter().filter(|m| m.source == url).map(|m| m.mod_id.clone()).collect();
-        crate::stein::remove_mod_files(root, &files)
-            .map_err(|e| anyhow!("Feche o jogo para remover esta fonte ({e:#})."))?;
+        crate::stein::remove_mod_files(root, &files).map_err(|e| {
+            anyhow!(
+                "{} ({e:#}).",
+                crate::lang::pick(
+                    "Feche o jogo para remover esta fonte",
+                    "Close the game to remove this source",
+                    "Cierra el juego para quitar esta fuente",
+                )
+            )
+        })?;
     }
     let mut list = third_party(root);
     list.retain(|s| s.url != url);

@@ -54,7 +54,11 @@ struct Item {
 /// downloaded again.
 pub async fn ensure(root: &Root, report: &Report) -> Result<()> {
     let http = net::client();
-    report(Progress::new("Conferindo o Minecraft 1.8.9"));
+    report(Progress::new(crate::lang::pick(
+        "Conferindo o Minecraft 1.8.9",
+        "Checking Minecraft 1.8.9",
+        "Comprobando Minecraft 1.8.9",
+    )));
     let dir = root.versions().join(VERSION);
     let json_path = dir.join(format!("{VERSION}.json"));
     let version = version_json(&http, &json_path).await?;
@@ -116,7 +120,13 @@ pub async fn ensure(root: &Root, report: &Report) -> Result<()> {
         });
     }
 
-    fetch_all(&http, items, "Baixando o Minecraft 1.8.9", report).await
+    fetch_all(
+        &http,
+        items,
+        crate::lang::pick("Baixando o Minecraft 1.8.9", "Downloading Minecraft 1.8.9", "Descargando Minecraft 1.8.9"),
+        report,
+    )
+    .await
 }
 
 /// The version JSON: the one on disk if it matches the manifest; otherwise downloaded. With no internet and a JSON on

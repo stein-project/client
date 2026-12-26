@@ -419,3 +419,62 @@ body { user-select: none; }
 .runinfo dd { margin: 0; font-family: var(--font-mono); font-size: 11.5px; color: var(--text-muted); display: flex; align-items: center; gap: 6px; }
 .runinfo__tag { margin-left: 0; }
 .who__btn--on { color: var(--ink); border-color: var(--rule-strong); }
+
+/* ── console ────────────────────────────────────────────────────────────────
+   The game's log: one fixed-height row per line (only the visible rows are drawn), coloured by level. */
+.page--wide { max-width: 1100px; }
+.logv { display: flex; flex-direction: column; gap: 10px; }
+.logv__sessions { margin-bottom: 14px; }
+.logv__bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.logv__search { flex: 1; min-width: 160px; padding: 6px 10px; font-family: var(--font-mono); font-size: 11px; }
+.logv__box {
+  position: relative; overflow: auto; border: 0.5px solid var(--rule-strong);
+  background: color-mix(in oklab, var(--bg) 70%, #000 30%);
+  font-family: var(--font-mono); font-size: 11.5px; user-select: text;
+}
+.logv__line {
+  position: absolute; left: 0; min-width: 100%; height: 18px; line-height: 18px; padding: 0 12px;
+  white-space: pre; color: var(--text-muted); box-sizing: border-box;
+}
+.logv__line--error { color: #e0708a; background: color-mix(in oklab, #e0708a 6%, transparent); }
+.logv__line--warn { color: #e3c27a; }
+.logv__line--watchdog { color: #7fc8e8; background: color-mix(in oklab, #7fc8e8 7%, transparent); }
+.logv__empty { padding: 18px 14px; color: var(--text-faint); font-style: italic; font-family: var(--font-body); font-size: 14px; }
+.logv__foot {
+  display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.08em; color: var(--text-faint);
+}
+.logv__resume { margin-left: auto; }
+
+/* ── sidebar flags ──────────────────────────────────────────────────────────
+   What is on in the background (diagnostic mode, a benchmark): small, above the account. */
+.flags { display: flex; flex-direction: column; gap: 6px; margin-top: auto; padding-top: 16px; }
+.flags:empty { display: none; }
+.flags + .who { margin-top: 12px; }
+.flag {
+  display: flex; align-items: center; gap: 8px; padding: 0 4px; background: none; border: 0; cursor: pointer;
+  font-family: var(--font-mono); font-size: 9px; letter-spacing: 0.12em; text-transform: uppercase;
+  color: var(--gold); text-align: left;
+}
+.flag:hover { color: var(--ink); }
+.flag__dot { width: 6px; height: 6px; border-radius: 50%; background: var(--gold); flex: none; }
+.flag--live .flag__dot { background: var(--accent); box-shadow: 0 0 8px var(--accent-glow); animation: flag-pulse 1.6s var(--ease-in-out) infinite; }
+@keyframes flag-pulse { 50% { opacity: 0.35; } }
+
+/* ── benchmark ──────────────────────────────────────────────────────────── */
+.bench-warn { margin-top: 0; }
+.bench-warn .crash__head > svg { color: var(--gold); }
+.bench-warn .actions { padding-left: 38px; }
+.bench-bar { margin: 4px 0 16px; max-width: 640px; }
+.bench-kv { max-width: 640px; }
+.bench-kv__event { font-family: var(--font-mono); font-size: 12px; text-transform: none; }
+.bench-results { margin-top: 22px; }
+.bench-table { border-collapse: collapse; min-width: 420px; font-family: var(--font-mono); font-size: 12px; }
+.bench-table th {
+  text-align: left; padding: 8px 18px 8px 0; font-size: 9.5px; letter-spacing: 0.14em; text-transform: uppercase;
+  color: var(--text-faint); font-weight: 400; border-bottom: 0.5px solid var(--rule-strong);
+}
+.bench-table td { padding: 9px 18px 9px 0; border-bottom: 0.5px solid var(--rule); color: var(--ink); }
+.bench-table td:first-child { color: var(--gold); text-transform: uppercase; letter-spacing: 0.08em; }
+.report-done { flex-basis: 100%; margin-top: 4px; word-break: break-all; }
+@media (prefers-reduced-motion: reduce) { .flag--live .flag__dot { animation: none; } }

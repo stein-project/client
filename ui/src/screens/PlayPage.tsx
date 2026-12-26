@@ -13,6 +13,7 @@ import { ErrorText } from '../components/ErrorText'
 import { NoticeCard } from '../components/NoticeCard'
 import { Logo } from '../ds/Brand'
 import { Icon } from '../ds/Icon'
+import { useLang, useT } from '../i18n'
 import { issueText, mixinTexts } from '../mixinText'
 import { previewBusy, previewError, previewWarnings } from '../preview'
 
@@ -30,6 +31,7 @@ export function PlayPage({
     crash: number | null
     onDismissCrash: () => void
 }) {
+    const t = useT()
     const [progress, setProgress] = useState<Progress | null>(
         previewBusy ? { step: 'Baixando o Minecraft 1.8.9', done: 412, total: 770, detail: '' } : null,
     )
@@ -83,7 +85,13 @@ export function PlayPage({
             <div className="play">
                 <button className="sl-btn sl-btn--accent sl-btn--lg" onClick={() => play()} disabled={busy || running}>
                     <Icon name="play" size={16} stroke={1.5} />
-                    {running ? 'Em jogo' : busy ? 'Preparando' : state.updates.length > 0 ? 'Atualizar e jogar' : 'Jogar'}
+                    {running
+                        ? t('play.inGame')
+                        : busy
+                          ? t('play.preparing')
+                          : state.updates.length > 0
+                            ? t('play.updateAndPlay')
+                            : t('play.play')}
                 </button>
                 {busy && (
                     <>
@@ -91,16 +99,16 @@ export function PlayPage({
                             <div className="bar__fill" style={{ width: `${pct}%` }} />
                         </div>
                         <div className="status">
-                            {progress?.step ?? 'Conferindo'}
+                            {progress?.step ?? t('play.checking')}
                             {progress && progress.total > 0 && progress.total > 100000
-                                ? ` · ${(progress.done / 1048576).toFixed(0)} de ${(progress.total / 1048576).toFixed(0)} MB`
+                                ? ` · ${t('play.ofMb', { done: (progress.done / 1048576).toFixed(0), total: (progress.total / 1048576).toFixed(0) })}`
                                 : progress && progress.total > 0
-                                ? ` · ${progress.done} de ${progress.total}`
+                                ? ` · ${t('play.of', { done: progress.done, total: progress.total })}`
                                 : ''}
                         </div>
                     </>
                 )}
-                {!busy && running && <div className="status">O jogo está aberto.</div>}
+                {!busy && running && <div className="status">{t('play.gameOpen')}</div>}
                 <RunSummary run={state.run} />
                 {error && <ErrorText error={error} />}
             </div>
@@ -133,22 +141,26 @@ export function PlayPage({
 
 /** What the next Play runs, in one quiet line under the button: Stein, Java, graphics and memory. */
 function RunSummary({ run }: { run: RunView }) {
+    const t = useT()
     const graphics = `Stein GFX · ${run.api === 'vulkan' ? 'Vulkan' : 'OpenGL'}`
-    const items: [string, string][] = [
-        ['Stein', run.stein ?? '—'],
+    // The first column is the key: 'stein' carries the test tag.
+    const items: [string, string, string][] = [
+        ['stein', 'Stein', run.stein ?? '—'],
         // The game always runs on the bundled Java 25.
-        ['Java', run.java ? run.java.split('.')[0] : '25'],
-        ['Gráficos', graphics],
-        ['Memória', `${run.memoryGb} GB`],
+        ['java', 'Java', run.java ? run.java.split('.')[0] : '25'],
+        ['graphics', t('play.graphics'), graphics],
+        ['memory', t('play.memory'), `${run.memoryGb} GB`],
     ]
     return (
         <dl className="runinfo">
-            {items.map(([k, v]) => (
-                <div key={k} className="runinfo__item">
+            {items.map(([id, k, v]) => (
+                <div key={id} className="runinfo__item">
                     <dt>{k}</dt>
                     <dd>
                         {v}
-                        {k === 'Stein' && run.test && <span className="row__tag row__tag--test runinfo__tag">Teste</span>}
+                        {id === 'stein' && run.test && (
+                            <span className="row__tag row__tag--test runinfo__tag">{t('play.test')}</span>
+                        )}
                     </dd>
                 </div>
             ))}
@@ -158,19 +170,22 @@ function RunSummary({ run }: { run: RunView }) {
 
 /** The logo, the tagline and the install-state and mod-count tags (the versions are in the summary under Play). */
 function Hero({ state }: { state: AppState }) {
+    const t = useT()
     const enabled = state.mods.filter((m) => m.enabled).length
     return (
         <div className="hero">
             <Logo height={104} className="hero__logo" />
             <div>
                 <div className="eyebrow">Minecraft 1.8.9</div>
-                <p className="hero__lead">O jogo que você já conhece, com todo o poder do Stein Loader.</p>
+                <p className="hero__lead">{t('play.tagline')}</p>
                 <div className="tags">
                     <span className="sl-tag sl-tag--pill">
                         <span className={'sl-tag__dot' + (state.ready ? ' sl-tag__dot--live' : '')} />
-                        {state.ready ? 'Pronto' : 'Não instalado'}
+                        {state.ready ? t('play.ready') : t('play.notInstalled')}
                     </span>
-                    <span className="sl-tag sl-tag--pill sl-tag--ritual">{enabled} {enabled === 1 ? 'mod ativo' : 'mods ativos'}</span>
+                    <span className="sl-tag sl-tag--pill sl-tag--ritual">
+                        {t(enabled === 1 ? 'play.modsActive.one' : 'play.modsActive.many', { n: enabled })}
+                    </span>
                 </div>
             </div>
         </div>
@@ -191,49 +206,58 @@ function CrashCard({
     onDismiss: () => void
     onError: (error: string) => void
 }) {
+    const t = useT()
     return (
         <div className="card crash" role="alert">
             <div className="crash__head">
                 <Icon name="force" size={22} stroke={1.3} />
                 <div className="crash__text">
-                    <div className="crash__title">O jogo fechou com um erro</div>
-                    <div className="crash__body">
-                        Se acontecer de novo, reinicie com os logs do Stein e mande o arquivo no Discord.
-                    </div>
-                    <div className="crash__code">Código de saída {crash}</div>
+                    <div className="crash__title">{t('play.crash.title')}</div>
+                    <div className="crash__body">{t('play.crash.body')}</div>
+                    <div className="crash__code">{t('play.crash.code', { code: crash })}</div>
                 </div>
-                <button className="crash__close" onClick={onDismiss} aria-label="Fechar aviso">
+                <button className="crash__close" onClick={onDismiss} aria-label={t('common.closeNotice')}>
                     <Icon name="x" size={14} stroke={1.4} />
                 </button>
             </div>
             <div className="actions">
                 <button className="sl-btn sl-btn--accent" onClick={onRestart}>
                     <Icon name="restart" size={14} stroke={1.5} />
-                    Reiniciar com logs do Stein
+                    {t('play.crash.restart')}
                 </button>
                 <button className="btn btn-ghost" onClick={() => api.openCrashLog().catch((e) => onError(String(e)))}>
                     <Icon name="list" size={14} stroke={1.4} />
-                    Abrir log
+                    {t('play.crash.openLog')}
                 </button>
                 <button className="btn btn-ghost" onClick={() => api.openUrl(discordUrl(state))}>
-                    Discord do Stein Labs
+                    {t('play.crash.discord')}
                 </button>
             </div>
         </div>
     )
 }
 
-/** How many missing items each mod lists before "e mais N". */
+/** How many missing items each mod lists before "and N more". */
 const MISSING_SHOWN = 4
 
-/** How many mixin findings each mod lists before "e mais N". */
+/** How many mixin findings each mod lists before "and N more". */
 const MIXINS_SHOWN = 3
 
 /**
  * The check before the game opens found mods the installed Stein Loader may not run, or whose mixins aim at what Stein
  * rewrote or clash with another mod. It only warns: the player plays anyway or goes back to change a version.
  */
-function ModWarningsCard({ warnings, onPlay, onCancel }: { warnings: ModWarning[]; onPlay: () => void; onCancel: () => void }) {
+function ModWarningsCard({
+    warnings,
+    onPlay,
+    onCancel,
+}: {
+    warnings: ModWarning[]
+    onPlay: () => void
+    onCancel: () => void
+}) {
+    const t = useT()
+    const lang = useLang()
     const one = warnings.length === 1
     // Only mixin findings: the mods are not for another version, so the version text would be wrong.
     const onlyMixins = warnings.every((w) => w.missing.length === 0 && !w.reason)
@@ -243,17 +267,14 @@ function ModWarningsCard({ warnings, onPlay, onCancel }: { warnings: ModWarning[
                 <Icon name="force" size={22} stroke={1.3} />
                 <div className="crash__text">
                     <div className="crash__title">
-                        {one ? `${warnings[0].name} pode não funcionar` : `${warnings.length} mods podem não funcionar`}
+                        {one
+                            ? t('play.warn.titleOne', { name: warnings[0].name })
+                            : t('play.warn.titleMany', { n: warnings.length })}
                     </div>
                     <div className="crash__body">
-                        {onlyMixins ? (
-                            mixinTexts().body[one ? 'one' : 'many']
-                        ) : (
-                            <>
-                                {one ? 'Foi feito' : 'Foram feitos'} para outra versão do Stein e {one ? 'pode' : 'podem'}{' '}
-                                falhar ou fechar o jogo. Você pode jogar assim mesmo ou desligar em Mods.
-                            </>
-                        )}
+                        {onlyMixins
+                            ? mixinTexts(lang).body[one ? 'one' : 'many']
+                            : t(one ? 'play.warn.bodyOne' : 'play.warn.bodyMany')}
                     </div>
                     <ul className="mwarn">
                         {warnings.map((w) => (
@@ -265,21 +286,24 @@ function ModWarningsCard({ warnings, onPlay, onCancel }: { warnings: ModWarning[
                                 {w.missing.length > 0 && (
                                     <span className="mwarn__missing mono">
                                         {w.missing.slice(0, MISSING_SHOWN).join(' · ')}
-                                        {w.missing.length > MISSING_SHOWN && ` · e mais ${w.missing.length - MISSING_SHOWN}`}
+                                        {w.missing.length > MISSING_SHOWN &&
+                                            ` · ${t('play.warn.more', { n: w.missing.length - MISSING_SHOWN })}`}
                                     </span>
                                 )}
                                 {w.mixins.slice(0, MIXINS_SHOWN).map((i) => (
                                     <span key={`${i.code}:${i.mixin}:${i.target}:${i.other ?? ''}`} className={`mwarn__mixin${i.error ? ' mwarn__mixin--error' : ''}`}>
-                                        {issueText(i)}
+                                        {issueText(i, lang)}
                                         {i.hint && (
                                             <span className="mwarn__hint">
-                                                {mixinTexts().instead}: {i.hint}
+                                                {mixinTexts(lang).instead}: {i.hint}
                                             </span>
                                         )}
                                     </span>
                                 ))}
                                 {w.mixins.length > MIXINS_SHOWN && (
-                                    <span className="mwarn__missing">e mais {w.mixins.length - MIXINS_SHOWN}</span>
+                                    <span className="mwarn__missing">
+                                        {t('play.warn.more', { n: w.mixins.length - MIXINS_SHOWN })}
+                                    </span>
                                 )}
                             </li>
                         ))}
@@ -289,10 +313,10 @@ function ModWarningsCard({ warnings, onPlay, onCancel }: { warnings: ModWarning[
             <div className="actions">
                 <button className="sl-btn sl-btn--accent" onClick={onPlay}>
                     <Icon name="play" size={14} stroke={1.5} />
-                    Jogar assim mesmo
+                    {t('play.warn.playAnyway')}
                 </button>
                 <button className="btn btn-ghost" onClick={onCancel}>
-                    Voltar
+                    {t('common.back')}
                 </button>
             </div>
         </div>
@@ -301,13 +325,14 @@ function ModWarningsCard({ warnings, onPlay, onCancel }: { warnings: ModWarning[
 
 /** What the next Play installs, updates or removes. */
 function UpdatesCard({ updates }: { updates: Change[] }) {
+    const t = useT()
     return (
         <div className="card updates">
             <div className="updates__head">
                 <Icon name="down" size={18} stroke={1.4} />
                 <div>
-                    <div className="updates__title">Atualizações disponíveis</div>
-                    <div className="updates__text">Serão instaladas ao clicar em Atualizar e jogar.</div>
+                    <div className="updates__title">{t('play.updates.title')}</div>
+                    <div className="updates__text">{t('play.updates.text')}</div>
                 </div>
             </div>
             <ul className="updates__list">
@@ -315,13 +340,13 @@ function UpdatesCard({ updates }: { updates: Change[] }) {
                     <li key={u.id}>
                         <span className="updates__name">
                             {u.name}
-                            {u.thirdParty && <span className="row__tag">terceiros</span>}
+                            {u.thirdParty && <span className="row__tag">{t('play.updates.thirdParty')}</span>}
                         </span>
                         <span className="updates__change">
                             {u.to === null
-                                ? 'será removido'
+                                ? t('play.updates.removed')
                                 : u.from === null
-                                  ? `será instalado · v${u.to}`
+                                  ? t('play.updates.installed', { version: u.to })
                                   : `v${u.from} → v${u.to}`}
                         </span>
                     </li>
@@ -333,6 +358,7 @@ function UpdatesCard({ updates }: { updates: Change[] }) {
 
 /** The news item from the official index. */
 function NewsCard({ news }: { news: News }) {
+    const t = useT()
     return (
         <div className="card news">
             <Icon name="star" size={20} stroke={1.3} style={{ color: 'var(--gold)' }} />
@@ -342,7 +368,7 @@ function NewsCard({ news }: { news: News }) {
             </div>
             {news.url && (
                 <button className="btn btn-ghost" onClick={() => api.openUrl(news.url)}>
-                    Abrir
+                    {t('play.news.open')}
                 </button>
             )}
         </div>

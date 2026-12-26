@@ -7,12 +7,14 @@
  */
 
 //! SteinClient.exe: accounts, playing and mods. Downloading and installing live in `stein-core`; this crate only
-//! holds the commands the UI calls and the events it listens to (`progress`, `game`, `self-update`).
+//! holds the commands the UI calls and the events it listens to (`progress`, `game`, `self-update`). The Console,
+//! Benchmark and report commands are in [`diagnostics`].
 //!
 //! On startup the launcher updates itself (see [`update`]).
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod diagnostics;
 mod update;
 #[cfg(windows)]
 mod window_icon;
@@ -22,6 +24,7 @@ use std::sync::{Arc, Mutex};
 
 use serde::Serialize;
 use stein_core::auth::{self, AuthError};
+use stein_core::lang::pick;
 use stein_core::launch::Session;
 use stein_core::paths::Root;
 use stein_core::progress::{Progress, Report};
@@ -43,6 +46,11 @@ type Res<T> = Result<T, String>;
 
 fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
+}
+
+/// A sign-in error in the launcher's language.
+fn auth_err(e: AuthError) -> String {
+    stein_core::friendly::auth(&e)
 }
 
 #[derive(Serialize)]
@@ -106,6 +114,10 @@ struct StateView {
     run: RunView,
     /// "Versões de teste".
     test_versions: bool,
+    /// The interface language the player chose: "auto" or a `.lang` code.
+    language: String,
+    /// Diagnostic mode (the game's flight recorder from boot).
+    diagnostic: bool,
 }
 
 /// What the next "Play" runs: the Stein version, the Java, the renderer and the memory.
@@ -201,6 +213,8 @@ fn app_state(app: State<'_, App>) -> StateView {
         run,
         test_pack,
         test_versions: settings.test_versions,
+        language: settings.language.clone(),
+        diagnostic: settings.diagnostic,
     }
 }
 
@@ -250,7 +264,7 @@ struct CodeView {
 
 #[tauri::command]
 async fn login_begin(app: State<'_, App>) -> Res<CodeView> {
-    let (code, pending) = auth::begin().await.map_err(err)?;
+    let (code, pending) = auth::begin().await.map_err(auth_err)?;
     *app.cancel.lock().unwrap() = Some(pending.canceller());
     *app.pending.lock().unwrap() = Some(pending);
     Ok(CodeView { user_code: code.user_code, verification_uri: code.verification_uri, expires_in: code.expires_in })
@@ -258,20 +272,21 @@ async fn login_begin(app: State<'_, App>) -> Res<CodeView> {
 
 #[tauri::command]
 async fn login_finish(app: State<'_, App>) -> Res<auth::Account> {
-    let pending = app.pending.lock().unwrap().take().ok_or("nenhuma entrada em andamento")?;
+    let pending = app.pending.lock().unwrap().take().ok_or("no sign-in in progress")?;
     let store = stein_core::accounts(&app.root);
-    let creds = pending.finish(&store).await.map_err(err)?;
+    let creds = pending.finish(&store).await.map_err(auth_err)?;
+    stein_core::launcherlog::info(&app.root, "signed in with a Microsoft account");
     let mut settings = Settings::load(&app.root);
     settings.account = Some(creds.uuid.clone());
     settings.save(&app.root).map_err(err)?;
-    Ok(store.accounts().into_iter().find(|a| a.uuid == creds.uuid).ok_or("conta nao encontrada")?)
+    Ok(store.accounts().into_iter().find(|a| a.uuid == creds.uuid).ok_or("account not found")?)
 }
 
 /// Creates an offline account (only with an original account in the launcher) and switches to it.
 #[tauri::command]
 fn add_offline_account(app: State<'_, App>, name: String) -> Res<auth::Account> {
     let store = stein_core::accounts(&app.root);
-    let account = store.add_offline(&name).map_err(err)?;
+    let account = store.add_offline(&name).map_err(auth_err)?;
     let mut settings = Settings::load(&app.root);
     settings.account = Some(account.uuid.clone());
     settings.save(&app.root).map_err(err)?;
@@ -313,7 +328,10 @@ async fn account_skin(who: String) -> Option<String> {
 
 #[tauri::command]
 async fn load_index(app: State<'_, App>) -> Res<()> {
-    let index = stein_core::stein::index(&stein_core::net::client(), &app.root).await.map_err(|e| format!("{e:#}"))?;
+    let index = stein_core::stein::index(&stein_core::net::client(), &app.root).await.map_err(|e| {
+        stein_core::launcherlog::warn(&app.root, &format!("could not read the mod index: {e:#}"));
+        format!("{e:#}")
+    })?;
     stein_core::stein::remember_index(&app.root, &index);
     // The registry's migrations.json came with the index: a new migration runs now (its notice shows on refresh).
     let _ = stein_core::sources::migrate(&app.root);
@@ -358,7 +376,12 @@ async fn inspect_source(app: State<'_, App>, text: String) -> Res<SourcePreview>
         })
         .collect();
     if mods.is_empty() {
-        return Err("Essa fonte não traz nenhum mod que dê para instalar.".into());
+        return Err(pick(
+            "Essa fonte não traz nenhum mod que dê para instalar.",
+            "This source has no mod that can be installed.",
+            "Esta fuente no trae ningún mod que se pueda instalar.",
+        )
+        .into());
     }
     let host = url.split("://").nth(1).and_then(|r| r.split('/').next()).unwrap_or("").to_string();
     Ok(SourcePreview { url: f.url, host, name: f.name, author: f.author, homepage: f.homepage, mods })
@@ -371,6 +394,7 @@ async fn add_source(app: State<'_, App>, url: String) -> Res<()> {
     let http = stein_core::net::client();
     let f = stein_core::sources::fetch(&http, &url, true).await.map_err(|e| format!("{e:#}"))?;
     stein_core::sources::add(root, &f).map_err(err)?;
+    stein_core::launcherlog::info(root, &format!("added the mod source {}", f.url));
     if let Ok(index) = stein_core::stein::index(&http, root).await {
         stein_core::stein::remember_index(root, &index);
     }
@@ -380,7 +404,9 @@ async fn add_source(app: State<'_, App>, url: String) -> Res<()> {
 /// Removes the third-party source and its mod files (their settings stay).
 #[tauri::command]
 fn remove_source(app: State<'_, App>, url: String) -> Res<()> {
-    stein_core::sources::remove(&app.root, &url).map_err(err)
+    stein_core::sources::remove(&app.root, &url).map_err(err)?;
+    stein_core::launcherlog::info(&app.root, &format!("removed the mod source {url}"));
+    Ok(())
 }
 
 /// "Versões de teste": the next Play installs the newest test versions (on) or goes back to the stable ones (off).
@@ -488,12 +514,47 @@ fn set_gfx_api(app: State<'_, App>, value: String) -> Res<()> {
     s.save(&app.root).map_err(err)
 }
 
+/// The interface language the player chose ("auto" or a `.lang` code), saved for the next start.
+#[tauri::command]
+fn set_language(app: State<'_, App>, value: String) -> Res<()> {
+    if !stein_core::lang::CHOICES.contains(&value.as_str()) {
+        return Err(format!("unknown language: {value}"));
+    }
+    let mut s = Settings::load(&app.root);
+    s.language = value;
+    s.save(&app.root).map_err(err)
+}
+
+/// The language in effect, resolved by the interface (the system's when the choice is "auto"): the texts the core
+/// produces (progress, errors, release notes) and the installer follow it.
+#[tauri::command]
+fn use_language(lang: String) {
+    if let Some(l) = stein_core::lang::Lang::parse(&lang) {
+        stein_core::lang::set(l);
+    }
+}
+
+/// Diagnostic mode: from the next start, the game records with Java Flight Recorder from boot.
+#[tauri::command]
+fn set_diagnostic(app: State<'_, App>, value: bool) -> Res<()> {
+    let mut s = Settings::load(&app.root);
+    s.diagnostic = value;
+    s.save(&app.root).map_err(err)?;
+    stein_core::launcherlog::info(&app.root, &format!("diagnostic mode {}", if value { "on" } else { "off" }));
+    Ok(())
+}
+
 /// Developer options: a Stein log topic, in the same file the game's Log tab uses. Not while the game is open: the
 /// game holds the choice then and writes it back when it changes.
 #[tauri::command]
 fn set_log_topic(app: State<'_, App>, key: String, value: bool) -> Res<()> {
     if app.running.load(Ordering::Relaxed) {
-        return Err("Feche o jogo para mudar os logs por aqui, ou mude no menu do Stein Loader dentro do jogo.".into());
+        return Err(pick(
+            "Feche o jogo para mudar os logs por aqui, ou mude no menu do Stein Loader dentro do jogo.",
+            "Close the game to change the logs here, or change them in the Stein Loader menu in the game.",
+            "Cierra el juego para cambiar los registros aquí, o cámbialos en el menú del Stein Loader dentro del juego.",
+        )
+        .into());
     }
     stein_core::steinlog::set_topic(&app.root, &key, value).map_err(err)
 }
@@ -505,9 +566,17 @@ fn set_jvm_args(app: State<'_, App>, value: String) -> Res<()> {
     let rejected = stein_core::launch::rejected_dev_args(&value);
     if !rejected.is_empty() {
         return Err(format!(
-            "Argumentos não permitidos: {}. Só valem -Xmx, -Xms, opções -XX: de memória e coleta de lixo, \
-             --enable-native-access= e propriedades -D do Stein (stein., steinbridge., steinloader.).",
-            rejected.join(" ")
+            "{}: {}. {}",
+            pick("Argumentos não permitidos", "Arguments not allowed", "Argumentos no permitidos"),
+            rejected.join(" "),
+            pick(
+                "Só valem -Xmx, -Xms, opções -XX: de memória e coleta de lixo, --enable-native-access= e propriedades -D \
+                 do Stein (stein., steinbridge., steinloader.).",
+                "Only -Xmx, -Xms, -XX: memory and garbage-collector options, --enable-native-access= and Stein -D \
+                 properties (stein., steinbridge., steinloader.) are allowed.",
+                "Solo valen -Xmx, -Xms, opciones -XX: de memoria y recolección de basura, --enable-native-access= y \
+                 propiedades -D del Stein (stein., steinbridge., steinloader.).",
+            )
         ));
     }
     let mut s = Settings::load(&app.root);
@@ -526,26 +595,96 @@ async fn play(
     debug: Option<bool>,
     anyway: Option<bool>,
 ) -> Res<Vec<stein_core::modcheck::Warning>> {
+    let start = Start { debug: debug.unwrap_or(false), bench: false, anyway: anyway.unwrap_or(false) };
+    guarded(&handle, &app, start).await
+}
+
+/// Starts the built-in benchmark: the game opens and closes by itself once per graphics mode, and the launcher stays
+/// open on the Benchmark screen, following the status file the game writes. Mod warnings are not asked here: they only
+/// inform, and the benchmark measures the game as the player has it.
+#[tauri::command]
+async fn bench_start(handle: AppHandle, app: State<'_, App>) -> Res<()> {
+    guarded(&handle, &app, Start { debug: false, bench: true, anyway: true }).await.map(|_| ())
+}
+
+/// How a start was asked for.
+#[derive(Clone, Copy)]
+struct Start {
+    debug: bool,
+    bench: bool,
+    /// Play with the mod warnings (and remember the choice); for the benchmark, play without asking or remembering.
+    anyway: bool,
+}
+
+impl Start {
+    fn spawn(self, root: &Root, session: &Session) -> anyhow::Result<std::process::Child> {
+        if self.bench {
+            stein_core::launch_bench(root, session)
+        } else if self.debug {
+            stein_core::launch_debug(root, session)
+        } else {
+            stein_core::launch(root, session)
+        }
+    }
+}
+
+/// One start at a time, and none while the game is open.
+async fn guarded(handle: &AppHandle, app: &App, start: Start) -> Res<Vec<stein_core::modcheck::Warning>> {
     if app.running.load(Ordering::Relaxed) {
-        return Err("O jogo já está aberto.".into());
+        return Err(pick("O jogo já está aberto.", "The game is already open.", "El juego ya está abierto.").into());
     }
     if app.busy.swap(true, Ordering::SeqCst) {
-        return Err("O jogo já está sendo preparado.".into());
+        return Err(pick(
+            "O jogo já está sendo preparado.",
+            "The game is already being prepared.",
+            "El juego ya se está preparando.",
+        )
+        .into());
     }
-    let result = play_inner(&handle, &app, debug.unwrap_or(false), anyway.unwrap_or(false)).await;
+    let result = play_inner(handle, app, start).await;
+    if let Err(e) = &result {
+        if e != "login" {
+            stein_core::launcherlog::error(&app.root, &format!("could not start the game: {e}"));
+        }
+    }
     app.busy.store(false, Ordering::SeqCst);
     result
 }
 
-/// Prepares and opens the game. Mods the installed Loader may not run come back as warnings instead, with the game
-/// closed, unless the player already chose to play with those same ones (`anyway`, or an earlier choice): it never
-/// blocks, the player decides.
-async fn play_inner(
-    handle: &AppHandle,
-    app: &App,
-    debug: bool,
-    anyway: bool,
-) -> Res<Vec<stein_core::modcheck::Warning>> {
+/// Mods the installed Loader may not run, unless the player already chose to play with those same ones (`anyway`, or
+/// an earlier choice): it never blocks, the player decides. Every warning goes to the launcher's log.
+fn mod_warnings(root: &Root, settings: &Settings, start: Start) -> Res<Vec<stein_core::modcheck::Warning>> {
+    let (Some(loader), warnings) = stein_core::modcheck::check(root) else { return Ok(Vec::new()) };
+    if warnings.is_empty() {
+        return Ok(warnings);
+    }
+    let sig = stein_core::modcheck::signature(&loader, &warnings);
+    if start.anyway || settings.accepted_warnings.as_deref() == Some(sig.as_str()) {
+        if start.anyway && !start.bench {
+            let mut s = Settings::load(root);
+            s.accepted_warnings = Some(sig);
+            s.save(root).map_err(err)?;
+        }
+        return Ok(Vec::new());
+    }
+    for w in &warnings {
+        let line = format!(
+            "{} {} with Stein Loader {loader}: missing {:?}; known break: {:?}",
+            w.mod_id, w.version, w.missing, w.reason
+        );
+        stein_core::launcherlog::warn(root, &line);
+        for i in &w.mixins {
+            let other = i.other.as_deref().map(|o| format!(" with {o}")).unwrap_or_default();
+            let level = if i.error { "error" } else { "warning" };
+            let line = format!("{} mixin {}: {} {}{other} ({level})", w.mod_id, i.mixin, i.code, i.target);
+            stein_core::launcherlog::warn(root, &line);
+        }
+    }
+    Ok(warnings)
+}
+
+/// Prepares and opens the game; mod warnings come back instead, with the game closed ([`mod_warnings`]).
+async fn play_inner(handle: &AppHandle, app: &App, start: Start) -> Res<Vec<stein_core::modcheck::Warning>> {
     let root = app.root.clone();
     let settings = Settings::load(&root);
     let store = stein_core::accounts(&root);
@@ -558,82 +697,87 @@ async fn play_inner(
         .and_then(|u| accounts.iter().find(|a| &a.uuid == u))
         .or_else(|| accounts.first())
         .cloned()
-        .ok_or("Entre com uma conta Microsoft primeiro.")?;
+        .ok_or(pick(
+            "Entre com uma conta Microsoft primeiro.",
+            "Sign in with a Microsoft account first.",
+            "Entra con una cuenta Microsoft primero.",
+        ))?;
     let uuid = account.uuid.clone();
     let report = reporter(handle);
-    stein_core::prepare(&root, &report).await.map_err(|e| stein_core::friendly::logged(&root, "launcher.log", &e))?;
-    report(Progress::new("Conferindo os mods"));
-    if let (Some(loader), warnings) = stein_core::modcheck::check(&root) {
-        if !warnings.is_empty() {
-            let sig = stein_core::modcheck::signature(&loader, &warnings);
-            if anyway {
-                let mut s = Settings::load(&root);
-                s.accepted_warnings = Some(sig);
-                s.save(&root).map_err(err)?;
-            } else if settings.accepted_warnings.as_deref() != Some(sig.as_str()) {
-                for w in &warnings {
-                    let line = format!(
-                        "{} {} with Stein Loader {loader}: missing {:?}; known break: {:?}",
-                        w.mod_id, w.version, w.missing, w.reason
-                    );
-                    stein_core::registry::note(&root, "launcher.log", &line);
-                    for i in &w.mixins {
-                        let other = i.other.as_deref().map(|o| format!(" with {o}")).unwrap_or_default();
-                        let level = if i.error { "error" } else { "warning" };
-                        let line = format!("{} mixin {}: {} {}{other} ({level})", w.mod_id, i.mixin, i.code, i.target);
-                        stein_core::registry::note(&root, "launcher.log", &line);
-                    }
-                }
-                return Ok(warnings);
-            }
-        }
+    stein_core::launcherlog::info(&root, "preparing the game");
+    let prepared = stein_core::prepare(&root, &report)
+        .await
+        .map_err(|e| stein_core::friendly::logged(&root, "launcher.log", &e))?;
+    stein_core::launcherlog::info(
+        &root,
+        &format!("ready: Stein Loader {}{}", prepared.loader, if prepared.offline { " (offline)" } else { "" }),
+    );
+    report(Progress::new(pick("Conferindo os mods", "Checking the mods", "Comprobando los mods")));
+    let warnings = mod_warnings(&root, &settings, start)?;
+    if !warnings.is_empty() {
+        return Ok(warnings);
     }
     let session = if account.offline {
         // An offline account only launches with an original account confirmed by Microsoft (or, without internet,
         // confirmed recently).
-        report(Progress::new("Confirmando a conta original"));
-        auth::verify_owner(&store).await.map_err(err)?;
+        report(Progress::new(pick(
+            "Confirmando a conta original",
+            "Confirming the original account",
+            "Confirmando la cuenta original",
+        )));
+        auth::verify_owner(&store).await.map_err(auth_err)?;
         Session { name: account.name, uuid: account.uuid, access_token: "0".into(), offline: true }
     } else {
-        report(Progress::new("Entrando com a conta"));
+        report(Progress::new(pick("Entrando com a conta", "Signing in", "Entrando con la cuenta")));
         let creds = match auth::refresh(&store, &uuid).await {
             Ok(c) => c,
             Err(AuthError::NeedsLogin) => return Err("login".into()),
-            Err(e) => return Err(e.to_string()),
+            Err(e) => return Err(auth_err(e)),
         };
         Session { name: creds.username, uuid: creds.uuid, access_token: creds.access_token, offline: false }
     };
-    report(Progress::new("Abrindo o jogo"));
+    report(Progress::new(pick("Abrindo o jogo", "Opening the game", "Abriendo el juego")));
     let started = std::time::SystemTime::now();
-    let mut child = if debug { stein_core::launch_debug(&root, &session) } else { stein_core::launch(&root, &session) }
-        .map_err(|e| stein_core::friendly::logged(&root, "launcher.log", &e))?;
+    let child = start.spawn(&root, &session).map_err(|e| stein_core::friendly::logged(&root, "launcher.log", &e))?;
     app.running.store(true, Ordering::Relaxed);
     let _ = handle.emit("game", "running");
-    let hidden = settings.close_on_play;
-    if let Some(w) = handle.get_webview_window("main") {
-        let _ = if hidden { w.hide() } else { w.minimize() };
+    // The benchmark is followed on the launcher's screen: it stays where it is.
+    let hidden = settings.close_on_play && !start.bench;
+    if !start.bench {
+        if let Some(w) = handle.get_webview_window("main") {
+            let _ = if hidden { w.hide() } else { w.minimize() };
+        }
     }
-    let h = handle.clone();
-    let retry_root = root.clone();
+    watch(handle.clone(), root, session, child, start, hidden, started);
+    Ok(Vec::new())
+}
+
+/// Waits for the game in the background and brings the launcher back as [`play`] describes.
+fn watch(
+    h: AppHandle,
+    root: Root,
+    session: Session,
+    mut child: std::process::Child,
+    start: Start,
+    hidden: bool,
+    started: std::time::SystemTime,
+) {
     std::thread::spawn(move || {
         let mut status = child.wait();
         let failed = status.as_ref().ok().and_then(|s| s.code()) != Some(0);
         // Vulkan that closed the game before it showed: back to OpenGL, with a notice, and the game opens again with
         // it right away, so the player only sees the game.
-        let vulkan_failed = stein_core::graphics::after_exit(&retry_root, failed).unwrap_or(false);
+        let vulkan_failed = stein_core::graphics::after_exit(&root, failed).unwrap_or(false);
         if vulkan_failed {
-            let again = if debug {
-                stein_core::launch_debug(&retry_root, &session)
-            } else {
-                stein_core::launch(&retry_root, &session)
-            };
-            if let Ok(mut c) = again {
+            stein_core::launcherlog::warn(&root, "Vulkan closed the game before it showed: opening it with OpenGL");
+            if let Ok(mut c) = start.spawn(&root, &session) {
                 status = c.wait();
             }
         }
         let app = h.state::<App>();
         app.running.store(false, Ordering::Relaxed);
         let code = status.ok().and_then(|s| s.code()).unwrap_or(-1);
+        stein_core::launcherlog::info(&root, &format!("the game exited with code {code}"));
         if code == 0 {
             if hidden {
                 h.exit(0);
@@ -650,7 +794,6 @@ async fn play_inner(
             let _ = w.set_focus();
         }
     });
-    Ok(Vec::new())
 }
 
 #[tauri::command]
@@ -661,6 +804,8 @@ fn open_path(app: State<'_, App>, kind: String) -> Res<()> {
         "logs" => root.dir().join("logs"),
         "steinlogs" => root.dir().join("logs").join("stein"),
         "screenshots" => root.dir().join("screenshots"),
+        "reports" => root.dir().join("logs").join("reports"),
+        "launcherlogs" => stein_core::launcherlog::dir(root),
         _ => root.dir().to_path_buf(),
     };
     let _ = std::fs::create_dir_all(&path);
@@ -688,7 +833,12 @@ fn crash_log(root: &Root, started: std::time::SystemTime) -> std::path::PathBuf 
 fn open_crash_log(app: State<'_, App>) -> Res<()> {
     let path = app.crash_log.lock().unwrap().clone().unwrap_or_else(|| app.root.dir().join("logs").join("latest.log"));
     if !path.exists() {
-        return Err("O arquivo de log não foi encontrado.".into());
+        return Err(pick(
+            "O arquivo de log não foi encontrado.",
+            "The log file was not found.",
+            "No se encontró el archivo de registro.",
+        )
+        .into());
     }
     open::that_detached(path).map_err(err)
 }
@@ -696,13 +846,18 @@ fn open_crash_log(app: State<'_, App>) -> Res<()> {
 #[tauri::command]
 fn open_url(url: String) -> Res<()> {
     if !url.starts_with("https://") {
-        return Err("so https".into());
+        return Err("https only".into());
     }
     open::that_detached(url).map_err(err)
 }
 
 fn main() {
     let root = Root::detect();
+    stein_core::launcherlog::start(&root);
+    // A language the player picked holds from the start; "auto" is resolved by the interface once it loads.
+    if let Some(lang) = stein_core::lang::Lang::parse(&Settings::load(&root).language) {
+        stein_core::lang::set(lang);
+    }
     // One-off: mods that left the official list become third-party mods (stein_core::sources::migrate).
     let _ = stein_core::sources::migrate(&root);
     let hops = update::hops();
@@ -765,6 +920,17 @@ fn main() {
             set_log_topic,
             set_jvm_args,
             play,
+            bench_start,
+            set_language,
+            use_language,
+            set_diagnostic,
+            diagnostics::console_read,
+            diagnostics::console_sessions,
+            diagnostics::console_session,
+            diagnostics::bench_status,
+            diagnostics::bench_cancel,
+            diagnostics::bench_open_report,
+            diagnostics::make_report,
             open_path,
             open_url
         ])

@@ -1,0 +1,107 @@
+/*
+ * This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/.
+ *
+ * Copyright (c) 2026 Breno Xavier
+ */
+
+/** The texts of the Benchmark page, in the three languages. */
+const pt_BR = {
+    'bench.title': 'Benchmark',
+    'bench.lead': 'O desempenho do jogo em cada modo gráfico, numa cena fixa.',
+    'bench.warnTitle': 'O jogo vai abrir e fechar sozinho',
+    'bench.warnText':
+        'O benchmark abre o jogo uma vez para cada modo gráfico e leva alguns minutos. Não mexa no mouse nem no teclado dentro do jogo enquanto ele mede. O launcher fica aberto e mostra o resultado no fim.',
+    'bench.start': 'Começar',
+    'bench.starting': 'Preparando…',
+    'bench.cancel': 'Cancelar benchmark',
+    'bench.state.waiting': 'Abrindo o jogo…',
+    'bench.state.opening': 'Abrindo o jogo',
+    'bench.state.running': 'Medindo',
+    'bench.state.reopening': 'Reabrindo o jogo no próximo modo',
+    'bench.state.done': 'Concluído',
+    'bench.state.failed': 'O benchmark falhou',
+    'bench.state.cancelled': 'Cancelado',
+    'bench.mode': 'Modo',
+    'bench.part': 'Parte',
+    'bench.modesLeft': 'Depois',
+    'bench.event': 'Último evento',
+    'bench.stale': 'O jogo não dá notícias há mais de um minuto: ele pode ter fechado ou travado.',
+    'bench.results': 'Resultado',
+    'bench.avgFps': 'FPS médio',
+    'bench.low1': '1% low',
+    'bench.copy': 'Copiar resultado',
+    'bench.copied': 'Copiado',
+    'bench.openReport': 'Abrir pasta do relatório',
+    'bench.again': 'Rodar de novo',
+    'bench.showConsole': 'Mostrar console',
+    'bench.hideConsole': 'Ocultar console',
+    'bench.none': '—',
+}
+type Keys = keyof typeof pt_BR
+const en_US: Record<Keys, string> = {
+    'bench.title': 'Benchmark',
+    'bench.lead': 'The game’s performance in each graphics mode, on a fixed scene.',
+    'bench.warnTitle': 'The game will open and close by itself',
+    'bench.warnText':
+        'The benchmark opens the game once for each graphics mode and takes a few minutes. Do not touch the mouse or keyboard in the game while it measures. The launcher stays open and shows the result at the end.',
+    'bench.start': 'Start',
+    'bench.starting': 'Preparing…',
+    'bench.cancel': 'Cancel benchmark',
+    'bench.state.waiting': 'Opening the game…',
+    'bench.state.opening': 'Opening the game',
+    'bench.state.running': 'Measuring',
+    'bench.state.reopening': 'Reopening the game in the next mode',
+    'bench.state.done': 'Done',
+    'bench.state.failed': 'The benchmark failed',
+    'bench.state.cancelled': 'Cancelled',
+    'bench.mode': 'Mode',
+    'bench.part': 'Part',
+    'bench.modesLeft': 'Next',
+    'bench.event': 'Last event',
+    'bench.stale': 'The game has not reported for over a minute: it may have closed or frozen.',
+    'bench.results': 'Result',
+    'bench.avgFps': 'Average FPS',
+    'bench.low1': '1% low',
+    'bench.copy': 'Copy result',
+    'bench.copied': 'Copied',
+    'bench.openReport': 'Open report folder',
+    'bench.again': 'Run again',
+    'bench.showConsole': 'Show console',
+    'bench.hideConsole': 'Hide console',
+    'bench.none': '—',
+}
+const es_ES: Record<Keys, string> = {
+    'bench.title': 'Benchmark',
+    'bench.lead': 'El rendimiento del juego en cada modo gráfico, en una escena fija.',
+    'bench.warnTitle': 'El juego se abrirá y cerrará solo',
+    'bench.warnText':
+        'El benchmark abre el juego una vez por cada modo gráfico y tarda unos minutos. No toques el ratón ni el teclado en el juego mientras mide. El launcher se queda abierto y muestra el resultado al final.',
+    'bench.start': 'Empezar',
+    'bench.starting': 'Preparando…',
+    'bench.cancel': 'Cancelar benchmark',
+    'bench.state.waiting': 'Abriendo el juego…',
+    'bench.state.opening': 'Abriendo el juego',
+    'bench.state.running': 'Midiendo',
+    'bench.state.reopening': 'Reabriendo el juego en el siguiente modo',
+    'bench.state.done': 'Terminado',
+    'bench.state.failed': 'El benchmark falló',
+    'bench.state.cancelled': 'Cancelado',
+    'bench.mode': 'Modo',
+    'bench.part': 'Parte',
+    'bench.modesLeft': 'Después',
+    'bench.event': 'Último evento',
+    'bench.stale': 'El juego no da noticias desde hace más de un minuto: puede haberse cerrado o congelado.',
+    'bench.results': 'Resultado',
+    'bench.avgFps': 'FPS medio',
+    'bench.low1': '1% low',
+    'bench.copy': 'Copiar resultado',
+    'bench.copied': 'Copiado',
+    'bench.openReport': 'Abrir carpeta del informe',
+    'bench.again': 'Ejecutar de nuevo',
+    'bench.showConsole': 'Mostrar consola',
+    'bench.hideConsole': 'Ocultar consola',
+    'bench.none': '—',
+}
+export const bench = { pt_BR, en_US, es_ES }
