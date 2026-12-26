@@ -38,7 +38,7 @@ export function Window({
         <div className="window">
             <div className="titlebar">
                 <span className="titlebar__title" data-tauri-drag-region>
-                    <Monogram size={15} />
+                    <Monogram size={16} />
                     Stein Client{version ? ` · v${version}` : ''}
                     {portable ? ' · portátil' : ''}
                 </span>
