@@ -10,9 +10,17 @@ import { useEffect, useMemo, useState } from 'react'
 
 import { api, AppState, ChangeView } from '../api'
 import { Markdown } from '../components/Markdown'
+import { Lang, useLang, useT } from '../i18n'
 
-/** The project's changelog on the site, for everything the launcher does not list (older releases, the installer). */
-const SITE_CHANGELOG = 'https://stein-project.github.io/pt/changelog/'
+/**
+ * The project's changelog on the site, for everything the launcher does not list (older releases, the installer), in
+ * the interface's language (the site's English pages have no prefix).
+ */
+const SITE_CHANGELOG: Record<Lang, string> = {
+    pt_BR: 'https://stein-project.github.io/pt/changelog/',
+    en_US: 'https://stein-project.github.io/changelog/',
+    es_ES: 'https://stein-project.github.io/es/changelog/',
+}
 
 /**
  * The "Novidades" page: the notes of every version of the Stein and of the mods the launcher knows, newest first, like
@@ -20,6 +28,8 @@ const SITE_CHANGELOG = 'https://stein-project.github.io/pt/changelog/'
  * player made (the extras and other authors' mods).
  */
 export function ChangelogPage({ state }: { state: AppState }) {
+    const t = useT()
+    const lang = useLang()
     const [entries, setEntries] = useState<ChangeView[] | null>(null)
     const [tab, setTab] = useState<Tab>('stein')
     const [filter, setFilter] = useState<string>('all')
@@ -42,39 +52,39 @@ export function ChangelogPage({ state }: { state: AppState }) {
         return [...seen].sort(([a, an], [b, bn]) => (a === 'pack' ? -1 : b === 'pack' ? 1 : an.localeCompare(bn)))
     }, [entries, tab]) // eslint-disable-line react-hooks/exhaustive-deps
     const shown = inTab.filter((e) => filter === 'all' || e.id === filter)
-    const pick = (t: Tab) => {
-        setTab(t)
+    const pick = (next: Tab) => {
+        setTab(next)
         setFilter('all')
     }
     return (
         <div className="page">
             <div className="page__head clog__head">
                 <div>
-                    <div className="eyebrow">III · Novidades</div>
-                    <h1 className="page__title">Novidades</h1>
-                    <p className="page__lead">O que mudou em cada versão do Stein e dos mods.</p>
+                    <div className="eyebrow">III · {t('changelog.title')}</div>
+                    <h1 className="page__title">{t('changelog.title')}</h1>
+                    <p className="page__lead">{t('changelog.lead')}</p>
                 </div>
-                <button className="btn btn-ghost" onClick={() => api.openUrl(SITE_CHANGELOG)}>
-                    Ver no site
+                <button className="btn btn-ghost" onClick={() => api.openUrl(SITE_CHANGELOG[lang])}>
+                    {t('changelog.onSite')}
                 </button>
             </div>
             {entries === null ? (
-                <p className="note">Carregando…</p>
+                <p className="note">{t('changelog.loading')}</p>
             ) : entries.length === 0 ? (
-                <p className="note">As novidades aparecem quando houver conexão.</p>
+                <p className="note">{t('changelog.offline')}</p>
             ) : (
                 <>
                     <div className="clog__tabs" role="tablist">
                         <TabButton on={tab === 'stein'} onClick={() => pick('stein')} label="Stein" />
-                        {hasExtras && <TabButton on={tab === 'extras'} onClick={() => pick('extras')} label="Adições" />}
+                        {hasExtras && (
+                            <TabButton on={tab === 'extras'} onClick={() => pick('extras')} label={t('changelog.extras')} />
+                        )}
                     </div>
                     {tab === 'extras' && (
-                        <p className="note clog__note">
-                            Extras do Stein e mods de outros autores.
-                        </p>
+                        <p className="note clog__note">{t('changelog.extrasNote')}</p>
                     )}
-                    <div className="clog__filters" role="toolbar" aria-label="Filtrar">
-                        <Filter on={filter === 'all'} onClick={() => setFilter('all')} label="Todos" />
+                    <div className="clog__filters" role="toolbar" aria-label={t('changelog.filter')}>
+                        <Filter on={filter === 'all'} onClick={() => setFilter('all')} label={t('changelog.all')} />
                         {components.map(([id, name]) => (
                             <Filter key={id} on={filter === id} onClick={() => setFilter(id)} label={name} />
                         ))}
@@ -109,15 +119,17 @@ function Filter({ on, onClick, label }: { on: boolean; onClick: () => void; labe
 }
 
 function Entry({ e }: { e: ChangeView }) {
+    const t = useT()
+    const lang = useLang()
     const { title, body } = split(e.notes)
     return (
         <li className="clog__entry" id={entryId(e.id, e.version)}>
             <div className="clog__meta">
                 <span className="clog__tag">{e.name}</span>
                 <span className="clog__ver">{e.version}</span>
-                {e.date && <span>{date(e.date)}</span>}
+                {e.date && <span>{date(e.date, lang)}</span>}
                 <span className="clog__badges">
-                    {e.inUse && <span className="row__tag clog__badge">Em uso</span>}
+                    {e.inUse && <span className="row__tag clog__badge">{t('changelog.inUse')}</span>}
                 </span>
             </div>
             <div className="clog__body">
@@ -130,10 +142,11 @@ function Entry({ e }: { e: ChangeView }) {
 
 const entryId = (id: string, version: string) => `clog-${id}-${version}`
 
-/** "2026-11-14" as "14/11/2026". */
-function date(d: string): string {
+/** "2026-11-14" as "14/11/2026", or "11/14/2026" in English. */
+function date(d: string, lang: Lang): string {
     const [y, m, day] = d.split('-')
-    return y && m && day ? `${day}/${m}/${y}` : d
+    if (!(y && m && day)) return d
+    return lang === 'en_US' ? `${m}/${day}/${y}` : `${day}/${m}/${y}`
 }
 
 /**

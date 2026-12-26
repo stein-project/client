@@ -13,18 +13,24 @@
 //! (installed by its own installer, which patches on the player's machine) and the chosen official mods. [`launch`]
 //! starts the game with the account.
 
+pub mod bench;
 mod classfile;
+pub mod console;
 pub mod friendly;
 pub mod gamelog;
 pub mod graphics;
+pub mod lang;
 pub mod launch;
+pub mod launcherlog;
 pub mod mixincheck;
 pub mod modcheck;
 pub mod mojang;
 pub mod net;
 pub mod paths;
 pub mod progress;
+pub mod redact;
 pub mod registry;
+pub mod report;
 pub mod settings;
 pub mod skins;
 pub mod sources;
@@ -122,12 +128,20 @@ pub fn accounts(root: &Root) -> auth::Store {
 pub fn launch(root: &Root, session: &launch::Session) -> Result<std::process::Child> {
     // A normal start puts the Stein log setting back to what the player had (if a "restart with logs" turned it on).
     let _ = steinlog::restore(root);
-    launch::spawn(root, session, VERSION, false)
+    launch::spawn(root, session, VERSION, launch::Mode::default())
 }
 
 /// Same, with Stein debugging on (`-Dstein.debug=all`) and the Stein log enabled for this run only: the
 /// "restart with Stein logs" after a crash.
 pub fn launch_debug(root: &Root, session: &launch::Session) -> Result<std::process::Child> {
     steinlog::enable_once(root)?;
-    launch::spawn(root, session, VERSION, true)
+    launch::spawn(root, session, VERSION, launch::Mode { debug: true, bench: false })
+}
+
+/// Starts the built-in benchmark ([`launch::BENCH_ARGS`]). The game reopens itself once per graphics mode, so the
+/// returned process is only the first of them: follow the run by [`bench::status`].
+pub fn launch_bench(root: &Root, session: &launch::Session) -> Result<std::process::Child> {
+    let _ = steinlog::restore(root);
+    bench::clear(root);
+    launch::spawn(root, session, VERSION, launch::Mode { debug: false, bench: true })
 }

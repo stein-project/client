@@ -46,6 +46,10 @@ pub struct Settings {
     /// The mod warnings the player chose to play with anyway ([`crate::modcheck::signature`]): the same ones do not ask
     /// again; a new mod, version or Loader does.
     pub accepted_warnings: Option<String>,
+    /// The interface language: "auto" (the system's, the default) or a `.lang` code ([`crate::lang::CHOICES`]).
+    pub language: String,
+    /// Diagnostic mode: the game starts with its flight recorder on ([`crate::launch::DIAGNOSTIC_ARG`]).
+    pub diagnostic: bool,
 }
 
 impl Default for Settings {
@@ -60,6 +64,8 @@ impl Default for Settings {
             notice: None,
             test_versions: false,
             accepted_warnings: None,
+            language: "auto".to_string(),
+            diagnostic: false,
         }
     }
 }

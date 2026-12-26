@@ -222,9 +222,26 @@ fn compat_args(root: &Root) -> Vec<String> {
 const DEFAULT_JAVA_ARGS: &str =
     "-Xmx3G -Xms256M -XX:SoftMaxHeapSize=1024M -XX:+UseZGC -XX:-ZProactive --enable-native-access=ALL-UNNAMED";
 
+/// How a start differs from a normal one.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Mode {
+    /// Stein debugging on (`-Dstein.debug=all`): the "restart with Stein logs" after a crash.
+    pub debug: bool,
+    /// The built-in benchmark ([`BENCH_ARGS`]): the game measures each graphics mode, reopening itself for each, and
+    /// quits at the end.
+    pub bench: bool,
+}
+
+/// The game's Java Flight Recorder, from boot ("diagnostic mode" in Settings): the Bridge records to
+/// `logs/stein/jfr/` and shows a badge in the game while it is on.
+pub const DIAGNOSTIC_ARG: &str = "-Dsteinbridge.jfr=true";
+
+/// The built-in benchmark, closing the game when it ends so the launcher can show the result.
+pub const BENCH_ARGS: &[&str] = &["-Dsteinbridge.bench=true", "-Dsteinbridge.bench.quit=true"];
+
 /// Builds the game command. `client_version` is passed to the game as `-Dstein.client` (only a marker that the game
 /// came from the Stein Client; the game changes nothing because of it).
-pub fn command(root: &Root, session: &Session, client_version: &str, debug: bool) -> Result<std::process::Command> {
+pub fn command(root: &Root, session: &Session, client_version: &str, mode: Mode) -> Result<std::process::Command> {
     let vdir = root.versions().join(VERSION_ID);
     let json: Value = serde_json::from_slice(
         &std::fs::read(vdir.join(format!("{VERSION_ID}.json"))).context("the Stein Loader is not installed")?,
@@ -296,8 +313,16 @@ pub fn command(root: &Root, session: &Session, client_version: &str, debug: bool
     let mut settings = crate::settings::Settings::load(root);
     // The graphics API, in the file the Bridge reads when it creates the window: see [`crate::graphics`].
     crate::graphics::apply(root, &mut settings)?;
-    if debug {
+    if mode.debug {
         cmd.arg("-Dstein.debug=all");
+    }
+    // Diagnostic mode is separate from `debug`: that one is a single run with every log topic after a crash; this one
+    // stays on until the player turns it off, and only adds the recorder.
+    if settings.diagnostic {
+        cmd.arg(DIAGNOSTIC_ARG);
+    }
+    if mode.bench {
+        cmd.args(BENCH_ARGS);
     }
     for a in json["arguments"]["jvm"].as_array().into_iter().flatten() {
         if let Some(s) = a.as_str() {
@@ -333,8 +358,14 @@ pub fn command(root: &Root, session: &Session, client_version: &str, debug: bool
 
 /// Starts the game, with its output in `logs/stein-client/game.log`; the previous one goes into an archive first
 /// ([`crate::gamelog`]).
-pub fn spawn(root: &Root, session: &Session, client_version: &str, debug: bool) -> Result<std::process::Child> {
-    let mut cmd = command(root, session, client_version, debug)?;
+pub fn spawn(root: &Root, session: &Session, client_version: &str, mode: Mode) -> Result<std::process::Child> {
+    let mut cmd = command(root, session, client_version, mode)?;
+    let described = describe(&cmd, session);
+    crate::launcherlog::info(root, &format!("starting the game ({mode:?}): {described}"));
+    // The exact command of the last start, for the report (rebuilding it later would touch the natives of a running
+    // game).
+    let _ = std::fs::create_dir_all(root.own());
+    let _ = std::fs::write(last_command_file(root), &described);
     std::fs::create_dir_all(root.logs())?;
     if let Err(e) = crate::gamelog::archive_previous(root) {
         // never in the way of playing: the game starts, only the old log may be overwritten
@@ -348,6 +379,28 @@ pub fn spawn(root: &Root, session: &Session, client_version: &str, debug: bool) 
         cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW: no console
     }
     cmd.spawn().context("could not start the game")
+}
+
+/// Where the last start's command line is kept, already redacted ([`describe`]).
+pub fn last_command_file(root: &Root) -> PathBuf {
+    root.own().join("last-launch.txt")
+}
+
+/// The command line as text for the log and the report: the classpath shortened to its size and the session token
+/// (and anything else secret) removed.
+pub fn describe(cmd: &std::process::Command, session: &Session) -> String {
+    let mut out = vec![cmd.get_program().to_string_lossy().into_owned()];
+    let mut after_cp = false;
+    for a in cmd.get_args() {
+        let a = a.to_string_lossy();
+        if after_cp {
+            out.push(format!("<classpath: {} files>", a.split(if cfg!(windows) { ';' } else { ':' }).count()));
+        } else {
+            out.push(a.into_owned());
+        }
+        after_cp = out.last().is_some_and(|l| l == "-cp" || l == "-classpath");
+    }
+    crate::redact::text(&out.join(" "), &[&session.access_token])
 }
 
 /// The Java arguments of the profile the installer wrote.
@@ -495,7 +548,7 @@ mod tests {
         assert_eq!(ram_gb(&root), 4);
         assert_eq!(base_java_args(&root), vec!["-Xmx4G".to_string(), "-XX:+UseZGC".to_string()]);
         assert_eq!(compat_args(&root), vec!["-Dsteinbridge.gfx.gpuHeldItem=false".to_string()]);
-        let log = std::fs::read_to_string(root.logs().join("launcher.log")).unwrap();
+        let log = std::fs::read_to_string(crate::launcherlog::path(&root)).unwrap();
         assert!(log.contains("-javaagent:evil.jar") && log.contains("-Dfoo=1"));
         assert_eq!(rejected_dev_args(" -Dstein.debug=all  -javaagent:x.jar "), vec!["-javaagent:x.jar".to_string()]);
         let _ = std::fs::remove_dir_all(&dir);

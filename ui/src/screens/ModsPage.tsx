@@ -13,6 +13,7 @@ import { ErrorText } from '../components/ErrorText'
 import { NoticeCard } from '../components/NoticeCard'
 import { SectionHead } from '../components/SectionHead'
 import { Icon } from '../ds/Icon'
+import { useT } from '../i18n'
 
 /** Whether the official mod index has loaded. */
 export type IndexStatus = 'loading' | 'ok' | 'offline'
@@ -24,6 +25,7 @@ type RowActions = {
 
 /** One mod with its version, pending change, version picker and on/off toggle. */
 function ModRow({ m, onToggle }: { m: ModView } & RowActions) {
+    const t = useT()
     const blocked = m.enabled && m.needsLoader !== null
     return (
         <div className="row">
@@ -31,31 +33,31 @@ function ModRow({ m, onToggle }: { m: ModView } & RowActions) {
                 <div className="row__title">
                     {m.name}
                     <span className="mono">v{m.installedVersion ?? m.version}</span>
-                    {m.test && <span className="row__tag row__tag--test">Teste</span>}
+                    {m.test && <span className="row__tag row__tag--test">{t('mods.test')}</span>}
                     {blocked ? (
-                        <span className="row__tag row__tag--warn">Incompatível</span>
+                        <span className="row__tag row__tag--warn">{t('mods.incompatible')}</span>
                     ) : (
                         <>
-                            {m.enabled && !m.installedVersion && <span className="row__tag">Será instalado</span>}
+                            {m.enabled && !m.installedVersion && <span className="row__tag">{t('mods.willInstall')}</span>}
                             {m.enabled && m.installedVersion && m.installedVersion !== m.version && (
                                 <span className="row__tag row__tag--update">
-                                    {m.older ? `Volta para v${m.version}` : `Atualiza para v${m.version}`}
+                                    {t(m.older ? 'mods.goesBackTo' : 'mods.updatesTo', { version: m.version })}
                                 </span>
                             )}
                         </>
                     )}
-                    {!m.enabled && m.installedVersion && <span className="row__tag">Será removido</span>}
+                    {!m.enabled && m.installedVersion && <span className="row__tag">{t('mods.willRemove')}</span>}
                 </div>
                 <div className="row__text">
                     {blocked
-                        ? 'Ainda não funciona com esta versão do Stein. Fica como está até sair uma versão compatível.'
+                        ? t('mods.blocked')
                         : m.description}
                 </div>
             </div>
             <button
                 className={'toggle' + (m.enabled ? ' toggle--on' : '')}
                 onClick={() => onToggle(m.id, !m.enabled)}
-                aria-label={m.enabled ? 'Desligar' : 'Ligar'}
+                aria-label={m.enabled ? t('mods.turnOff') : t('mods.turnOn')}
             />
         </div>
     )
@@ -76,6 +78,7 @@ export function ModsPage({
     refresh: () => void
     index: IndexStatus
 }) {
+    const t = useT()
     const toggle = async (id: string, enabled: boolean) => {
         await api.setMod(id, enabled)
         refresh()
@@ -125,19 +128,16 @@ export function ModsPage({
             <div className="page__head">
                 <div className="eyebrow">II · Mods</div>
                 <h1 className="page__title">Mods</h1>
-                <p className="page__lead">Escolha os mods que quer usar. Eles são baixados e atualizados ao clicar em Jogar.</p>
+                <p className="page__lead">{t('mods.lead')}</p>
             </div>
 
             <OfficialSection mods={official} index={index} actions={actions} />
 
             <div className="section">
-                <SectionHead n="II" label="Adições" />
+                <SectionHead n="II" label={t('mods.extras')} />
                 {state.notice && <NoticeCard notice={state.notice} refresh={refresh} />}
                 {state.sources.length === 0 && !pasting && (
-                    <p className="note">
-                        Mods de outros autores, atualizados como os outros. Cole o link do steinmods.json que o autor
-                        publica. Confira se o servidor permite.
-                    </p>
+                    <p className="note">{t('mods.extrasNote')}</p>
                 )}
                 {state.sources.map((s) => (
                     <SourceCard
@@ -166,15 +166,15 @@ export function ModsPage({
                     {!pasting && (
                         <button className="btn btn-ghost" onClick={() => setPasting(true)}>
                             <Icon name="plus" size={14} stroke={1.4} />
-                            Adicionar fonte
+                            {t('mods.addSource')}
                         </button>
                     )}
                     <button className="btn btn-ghost" onClick={() => api.openPath('mods')}>
                         <Icon name="folder" size={14} stroke={1.4} />
-                        Pasta de mods
+                        {t('mods.folder')}
                     </button>
                 </div>
-                <p className="note">Um arquivo .steinmod colocado direto na pasta de mods também funciona, mas não é atualizado.</p>
+                <p className="note">{t('mods.looseFile')}</p>
             </div>
         </div>
     )
@@ -182,14 +182,13 @@ export function ModsPage({
 
 /** The official mods, or why the list is not there yet. */
 function OfficialSection({ mods, index, actions }: { mods: ModView[]; index: IndexStatus; actions: RowActions }) {
+    const t = useT()
     return (
         <div className="section">
-            <SectionHead n="I" label="Oficiais" />
+            <SectionHead n="I" label={t('mods.official')} />
             {mods.length === 0 ? (
                 <p className="note">
-                    {index === 'loading'
-                        ? 'Carregando a lista de mods…'
-                        : 'Não foi possível carregar a lista de mods. Verifique sua conexão e abra o launcher novamente.'}
+                    {index === 'loading' ? t('mods.loading') : t('mods.loadFailed')}
                 </p>
             ) : (
                 <div className="rows">
@@ -224,6 +223,7 @@ function SourceCard({
     onRemove: () => void
     actions: RowActions
 }) {
+    const t = useT()
     // A single-mod source named after its mod: the mod row already shows the name, so don't repeat it.
     const same = mods.length === 1 && mods[0].name.toLowerCase() === s.name.toLowerCase()
     return (
@@ -231,29 +231,33 @@ function SourceCard({
             <div className="source__head">
                 <div className="source__id">
                     {!same && <span className="source__name">{s.name || hostOf(s.url)}</span>}
-                    {s.author && <span className="source__author">{same ? `${s.name} · de ${s.author}` : `de ${s.author}`}</span>}
+                    {s.author && (
+                        <span className="source__author">
+                            {same ? `${s.name} · ${t('mods.by', { author: s.author })}` : t('mods.by', { author: s.author })}
+                        </span>
+                    )}
                     <span className="source__host">{hostOf(s.url)}</span>
                 </div>
                 {removing ? (
                     <>
                         <button className="btn btn-danger" disabled={working} onClick={onRemove}>
-                            Remover a fonte
+                            {t('mods.removeSource')}
                         </button>
                         <button className="btn btn-ghost" onClick={onCancelRemove}>
-                            Cancelar
+                            {t('common.cancel')}
                         </button>
                     </>
                 ) : (
-                    <button className="btn btn-ghost" onClick={onAskRemove} aria-label="Remover a fonte">
+                    <button className="btn btn-ghost" onClick={onAskRemove} aria-label={t('mods.removeSource')}>
                         <Icon name="trash" size={14} stroke={1.4} />
                     </button>
                 )}
             </div>
             {removing && (
-                <p className="note">Os mods desta fonte saem da pasta de mods. As configurações deles ficam guardadas.</p>
+                <p className="note">{t('mods.removeNote')}</p>
             )}
             {mods.length === 0 ? (
-                <p className="note">{index === 'loading' ? 'Lendo a fonte…' : 'Não foi possível ler esta fonte agora.'}</p>
+                <p className="note">{index === 'loading' ? t('mods.readingSource') : t('mods.sourceFailed')}</p>
             ) : (
                 <div className="rows">
                     {mods.map((m) => (
@@ -279,24 +283,25 @@ function SourceForm({
     onRead: () => void
     onCancel: () => void
 }) {
+    const t = useT()
     return (
         <div className="source-form">
             <textarea
                 className="input source-form__text"
                 value={text}
                 onChange={(e) => setText(e.target.value)}
-                placeholder="https://github.com/autor/mod/releases/latest/download/steinmods.json"
+                placeholder={t('mods.sourcePlaceholder')}
                 rows={3}
                 autoFocus
                 spellCheck={false}
-                aria-label="Link ou JSON do índice de mods"
+                aria-label={t('mods.sourceLabel')}
             />
             <div className="actions">
                 <button className="sl-btn sl-btn--accent" disabled={working || !text.trim()} onClick={onRead}>
-                    {working ? 'Lendo…' : 'Ler a fonte'}
+                    {working ? t('mods.reading') : t('mods.read')}
                 </button>
                 <button className="btn btn-ghost" onClick={onCancel}>
-                    Cancelar
+                    {t('common.cancel')}
                 </button>
             </div>
         </div>
@@ -315,22 +320,20 @@ function SourceWarning({
     onAdd: () => void
     onCancel: () => void
 }) {
+    const t = useT()
     return (
         <div className="card crash warning" role="alert">
             <div className="crash__head">
                 <Icon name="shield" size={22} stroke={1.3} />
                 <div className="crash__text">
-                    <div className="crash__title">Adicionar esta fonte?</div>
-                    <div className="crash__body">
-                        Estes mods não vêm com o Stein e têm o mesmo acesso que o jogo: podem ler seus arquivos e suas
-                        contas. Só adicione de quem você confia, e confira se o servidor permite.
-                    </div>
+                    <div className="crash__title">{t('mods.warn.title')}</div>
+                    <div className="crash__body">{t('mods.warn.body')}</div>
                     <dl className="kv warning__kv">
-                        <dt>Fonte</dt>
+                        <dt>{t('mods.warn.source')}</dt>
                         <dd>{preview.name || '—'}</dd>
-                        <dt>Autor</dt>
-                        <dd>{preview.author || 'não informado'}</dd>
-                        <dt>De onde vem</dt>
+                        <dt>{t('mods.warn.author')}</dt>
+                        <dd>{preview.author || t('mods.warn.noAuthor')}</dd>
+                        <dt>{t('mods.warn.from')}</dt>
                         <dd>{preview.host}</dd>
                         <dt>Mods</dt>
                         <dd>{preview.mods.map((m) => `${m.name} v${m.version}`).join(', ')}</dd>
@@ -339,15 +342,15 @@ function SourceWarning({
             </div>
             <div className="actions">
                 <button className="sl-btn sl-btn--accent" disabled={working} onClick={onAdd}>
-                    {working ? 'Adicionando…' : 'Confio no autor, adicionar'}
+                    {working ? t('mods.warn.adding') : t('mods.warn.add')}
                 </button>
                 {preview.homepage && (
                     <button className="btn btn-ghost" onClick={() => api.openUrl(preview.homepage)}>
-                        Página do autor
+                        {t('mods.warn.homepage')}
                     </button>
                 )}
                 <button className="btn btn-ghost" onClick={onCancel}>
-                    Cancelar
+                    {t('common.cancel')}
                 </button>
             </div>
         </div>

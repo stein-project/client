@@ -178,6 +178,11 @@ pub async fn refresh_auxiliary(http: &reqwest::Client, root: &Root) -> usize {
 /// Appends a line to one of the launcher's logs (`logs/stein-client/<file>`).
 pub fn note(root: &Root, file: &str, line: &str) {
     use std::io::Write;
+    // The launcher's own notes go to its session log (redacted, rotated); other files keep their append-only form.
+    if file == "launcher.log" {
+        crate::launcherlog::info(root, line);
+        return;
+    }
     let _ = std::fs::create_dir_all(root.logs());
     if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(root.logs().join(file)) {
         let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);

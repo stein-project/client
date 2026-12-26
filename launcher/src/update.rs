@@ -38,7 +38,13 @@ pub fn self_update(handle: AppHandle, root: Root, hops: u32) {
         clean(&exe);
         let _ = std::fs::remove_file(stein_core::update::updater_exe(&root));
         let http = stein_core::net::client();
-        let Ok(m) = stein_core::update::manifest(&http, &root).await else { return };
+        let m = match stein_core::update::manifest(&http, &root).await {
+            Ok(m) => m,
+            Err(e) => {
+                stein_core::launcherlog::warn(&root, &format!("launcher update check failed: {e:#}"));
+                return;
+            }
+        };
         if !stein_core::update::is_newer(&m.version, stein_core::VERSION)
             || stein_core::update::is_current(&m, "SteinClient", &exe).unwrap_or(true)
         {
@@ -51,6 +57,7 @@ pub fn self_update(handle: AppHandle, root: Root, hops: u32) {
         if app.busy.load(Ordering::SeqCst) || app.running.load(Ordering::SeqCst) {
             return; // already playing or preparing: leave it for the next start
         }
+        stein_core::launcherlog::info(&root, &format!("updating the launcher to {}", m.version));
         let _ = handle.emit("self-update", m.version.clone());
         match stein_core::update::replace_file(&http, &m, "SteinClient", &exe, None).await {
             Ok(_) => {

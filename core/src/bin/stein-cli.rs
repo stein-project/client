@@ -212,7 +212,7 @@ async fn main() -> Result<()> {
                 &root,
                 &Session { name: "Player".into(), uuid, access_token: "***".into(), offline: false },
                 stein_core::VERSION,
-                false,
+                stein_core::launch::Mode::default(),
             )?;
             println!("{:?}", cmd);
         }

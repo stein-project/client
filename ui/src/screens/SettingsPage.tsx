@@ -10,20 +10,35 @@ import { useState } from 'react'
 
 import { api, AppState, GfxApi } from '../api'
 import { ErrorText } from '../components/ErrorText'
+import { ReportButton } from '../components/ReportButton'
 import { SectionHead } from '../components/SectionHead'
 import { Icon } from '../ds/Icon'
+import { Lang, LangChoice, LANGS, systemLang, TextKey, useT } from '../i18n'
 import { previewDev } from '../preview'
 
-/** The Settings page: game options, test versions, the About section and the developer options. */
-export function SettingsPage({ state, refresh }: { state: AppState; refresh: () => void }) {
+/** The Settings page: game options, test versions, help and diagnostics, the About section and the developer options. */
+export function SettingsPage({
+    state,
+    refresh,
+    onBench,
+    benchActive,
+}: {
+    state: AppState
+    refresh: () => void
+    /** Opens the Benchmark page. */
+    onBench: () => void
+    benchActive: boolean
+}) {
+    const t = useT()
     return (
         <div className="page">
             <div className="page__head">
-                <div className="eyebrow">IV · Ajustes</div>
-                <h1 className="page__title">Ajustes</h1>
+                <div className="eyebrow">IV · {t('settings.title')}</div>
+                <h1 className="page__title">{t('settings.title')}</h1>
             </div>
             <GameSection state={state} refresh={refresh} />
             <TestSection state={state} refresh={refresh} />
+            <HelpSection state={state} refresh={refresh} onBench={onBench} benchActive={benchActive} />
             <AboutSection state={state} />
             <DevSection state={state} refresh={refresh} />
         </div>
@@ -35,6 +50,7 @@ export function SettingsPage({ state, refresh }: { state: AppState; refresh: () 
  * own on the next Play. Off: back to the stable ones.
  */
 function TestSection({ state, refresh }: { state: AppState; refresh: () => void }) {
+    const t = useT()
     const [error, setError] = useState('')
     const toggle = async () => {
         setError('')
@@ -47,23 +63,24 @@ function TestSection({ state, refresh }: { state: AppState; refresh: () => void 
     }
     return (
         <div className="section">
-            <SectionHead n="II" label="Atualizações" />
+            <SectionHead n="II" label={t('settings.updates')} />
             <div className="rows">
                 <div className="row">
                     <div className="row__main">
                         <div className="row__title">
-                            Versões de teste
-                            {state.testPack && <span className="row__tag row__tag--test">Em uso: {state.testPack}</span>}
+                            {t('settings.testVersions')}
+                            {state.testPack && (
+                                <span className="row__tag row__tag--test">
+                                    {t('settings.testInUse', { version: state.testPack })}
+                                </span>
+                            )}
                         </div>
-                        <div className="row__text">
-                            Receba as versões novas do Stein e dos mods antes de todo mundo. Podem ter problemas.
-                            Desligado, volta para as versões normais.
-                        </div>
+                        <div className="row__text">{t('settings.testVersionsText')}</div>
                     </div>
                     <button
                         className={'toggle' + (state.testVersions ? ' toggle--on' : '')}
                         onClick={toggle}
-                        aria-label="Versões de teste"
+                        aria-label={t('settings.testVersions')}
                     />
                 </div>
             </div>
@@ -72,8 +89,12 @@ function TestSection({ state, refresh }: { state: AppState; refresh: () => void 
     )
 }
 
-/** The game options and the folder shortcuts. */
+/** Each language by its own name: a player who cannot read the current one still finds theirs. */
+const LANG_NAMES: Record<Lang, string> = { pt_BR: 'Português (Brasil)', en_US: 'English', es_ES: 'Español' }
+
+/** The game options, the launcher language and the folder shortcuts. */
 function GameSection({ state, refresh }: { state: AppState; refresh: () => void }) {
+    const t = useT()
     const closeOnPlay = async () => {
         await api.setCloseOnPlay(!state.closeOnPlay)
         refresh()
@@ -83,28 +104,31 @@ function GameSection({ state, refresh }: { state: AppState; refresh: () => void 
         await api.setGfxApi(value)
         refresh()
     }
+    const pickLang = async (value: LangChoice) => {
+        await api.setLanguage(value)
+        refresh()
+    }
     return (
         <div className="section">
-            <SectionHead n="I" label="Jogo" />
+            <SectionHead n="I" label={t('settings.game')} />
             <div className="rows">
                 <div className="row">
                     <div className="row__main">
-                        <div className="row__title">Fechar o launcher ao jogar</div>
-                        <div className="row__text">Fecha quando o jogo abre e volta se o jogo der erro. Desligado, fica minimizado.</div>
+                        <div className="row__title">{t('settings.closeOnPlay')}</div>
+                        <div className="row__text">{t('settings.closeOnPlayText')}</div>
                     </div>
-                    <button className={'toggle' + (state.closeOnPlay ? ' toggle--on' : '')} onClick={closeOnPlay} />
+                    <button
+                        className={'toggle' + (state.closeOnPlay ? ' toggle--on' : '')}
+                        onClick={closeOnPlay}
+                        aria-label={t('settings.closeOnPlay')}
+                    />
                 </div>
                 <div className="row">
                     <div className="row__main">
-                        <div className="row__title">
-                            API gráfica
-                        </div>
-                        <div className="row__text">
-                            O Vulkan é o padrão e o mais rápido. Se não rodar aqui, o jogo usa o OpenGL. Vale na próxima vez que o
-                            jogo abrir.
-                        </div>
+                        <div className="row__title">{t('settings.gfxApi')}</div>
+                        <div className="row__text">{t('settings.gfxApiText')}</div>
                     </div>
-                    <div className="seg" role="radiogroup" aria-label="API gráfica">
+                    <div className="seg" role="radiogroup" aria-label={t('settings.gfxApi')}>
                         {(['opengl', 'vulkan'] as const).map((value) => (
                             <button
                                 key={value}
@@ -118,19 +142,99 @@ function GameSection({ state, refresh }: { state: AppState; refresh: () => void 
                         ))}
                     </div>
                 </div>
+                <div className="row">
+                    <div className="row__main">
+                        <div className="row__title">{t('settings.language')}</div>
+                        <div className="row__text">
+                            {t('settings.languageText', { lang: LANG_NAMES[systemLang()] })}
+                        </div>
+                    </div>
+                    <select
+                        className="input vpick__select"
+                        value={state.language}
+                        onChange={(e) => pickLang(e.target.value as LangChoice)}
+                        aria-label={t('settings.language')}
+                    >
+                        <option value="auto">{t('settings.languageAuto')}</option>
+                        {LANGS.map((l) => (
+                            <option key={l} value={l}>
+                                {LANG_NAMES[l]}
+                            </option>
+                        ))}
+                    </select>
+                </div>
             </div>
             <div className="actions">
                 <button className="btn btn-ghost" onClick={() => api.openPath('game')}>
                     <Icon name="folder" size={14} stroke={1.4} />
-                    Pasta do jogo
+                    {t('settings.gameFolder')}
                 </button>
                 <button className="btn btn-ghost" onClick={() => api.openPath('screenshots')}>
                     <Icon name="cards" size={14} stroke={1.4} />
-                    Capturas de tela
+                    {t('settings.screenshots')}
                 </button>
                 <button className="btn btn-ghost" onClick={() => api.openPath('logs')}>
                     <Icon name="list" size={14} stroke={1.4} />
-                    Abrir logs
+                    {t('settings.openLogs')}
+                </button>
+            </div>
+        </div>
+    )
+}
+
+/** Diagnostic mode, the benchmark and the report: what a player uses when someone is helping them. */
+function HelpSection({
+    state,
+    refresh,
+    onBench,
+    benchActive,
+}: {
+    state: AppState
+    refresh: () => void
+    onBench: () => void
+    benchActive: boolean
+}) {
+    const t = useT()
+    const diagnostic = async () => {
+        await api.setDiagnostic(!state.diagnostic)
+        refresh()
+    }
+    return (
+        <div className="section">
+            <SectionHead n="III" label={t('settings.help')} />
+            <div className="rows">
+                <div className="row">
+                    <div className="row__main">
+                        <div className="row__title">{t('settings.diagnostic')}</div>
+                        <div className="row__text">{t('settings.diagnosticText')}</div>
+                    </div>
+                    <button
+                        className={'toggle' + (state.diagnostic ? ' toggle--on' : '')}
+                        onClick={diagnostic}
+                        aria-label={t('settings.diagnostic')}
+                    />
+                </div>
+                <div className="row">
+                    <div className="row__main">
+                        <div className="row__title">{t('settings.bench')}</div>
+                        <div className="row__text">{t('settings.benchText')}</div>
+                    </div>
+                    <button className="btn btn-ghost" onClick={onBench} disabled={state.running && !benchActive}>
+                        {benchActive ? t('settings.benchShow') : t('settings.benchRun')}
+                    </button>
+                </div>
+                <div className="row">
+                    <div className="row__main">
+                        <div className="row__title">{t('settings.report')}</div>
+                        <div className="row__text">{t('settings.reportText')}</div>
+                    </div>
+                </div>
+            </div>
+            <div className="actions">
+                <ReportButton />
+                <button className="btn btn-ghost" onClick={() => api.openPath('launcherlogs')}>
+                    <Icon name="list" size={14} stroke={1.4} />
+                    {t('settings.launcherLogs')}
                 </button>
             </div>
         </div>
@@ -138,19 +242,10 @@ function GameSection({ state, refresh }: { state: AppState; refresh: () => void 
 }
 
 /** What each Stein log topic is, by the key the game stores it under. */
-const LOG_TOPICS: Record<string, { title: string; text: string }> = {
-    rede: {
-        title: 'Rede e pacotes',
-        text: 'Pacotes recebidos e enviados, por tipo, a cada segundo. Para quedas de conexão e travamentos.',
-    },
-    desempenho: {
-        title: 'Desempenho',
-        text: 'Quadros, ticks, memória e coleta de lixo, a cada segundo. Para quedas de FPS e engasgos.',
-    },
-    render: {
-        title: 'Desenho dos itens',
-        text: 'A placa de vídeo, as opções e como cada item é montado e desenhado. Para itens que aparecem errados.',
-    },
+const LOG_TOPICS: Record<string, { title: TextKey; text: TextKey }> = {
+    rede: { title: 'settings.topic.rede', text: 'settings.topic.redeText' },
+    desempenho: { title: 'settings.topic.desempenho', text: 'settings.topic.desempenhoText' },
+    render: { title: 'settings.topic.render', text: 'settings.topic.renderText' },
 }
 
 const DEV_OPEN_KEY = 'stein.devOptions'
@@ -160,6 +255,7 @@ const DEV_OPEN_KEY = 'stein.devOptions'
  * menu in the game, kept in the same file) and extra Java arguments for the game.
  */
 function DevSection({ state, refresh }: { state: AppState; refresh: () => void }) {
+    const t = useT()
     const [open, setOpen] = useState(() => previewDev || localStorage.getItem(DEV_OPEN_KEY) === '1')
     const [args, setArgs] = useState(state.jvmArgs)
     const [error, setError] = useState('')
@@ -185,40 +281,37 @@ function DevSection({ state, refresh }: { state: AppState; refresh: () => void }
         }
         refresh()
     }
+    const title = (key: string) => (LOG_TOPICS[key] ? t(LOG_TOPICS[key].title) : key)
     return (
         <div className="section">
-            <SectionHead n="IV" label="Desenvolvedor" />
+            <SectionHead n="V" label={t('settings.dev')} />
             {!open ? (
                 <div className="actions">
                     <button className="btn btn-ghost" onClick={toggleOpen}>
-                        Mostrar opções de desenvolvedor
+                        {t('settings.devShow')}
                     </button>
                 </div>
             ) : (
                 <>
                     <div className="rows">
-                        {state.logTopics.map((t) => (
-                            <div className="row" key={t.key}>
+                        {state.logTopics.map((tp) => (
+                            <div className="row" key={tp.key}>
                                 <div className="row__main">
-                                    <div className="row__title">{LOG_TOPICS[t.key]?.title ?? t.key}</div>
-                                    <div className="row__text">{LOG_TOPICS[t.key]?.text ?? ''}</div>
+                                    <div className="row__title">{title(tp.key)}</div>
+                                    <div className="row__text">{LOG_TOPICS[tp.key] ? t(LOG_TOPICS[tp.key].text) : ''}</div>
                                 </div>
                                 <button
-                                    className={'toggle' + (t.on ? ' toggle--on' : '')}
-                                    onClick={() => topic(t.key, !t.on)}
+                                    className={'toggle' + (tp.on ? ' toggle--on' : '')}
+                                    onClick={() => topic(tp.key, !tp.on)}
                                     disabled={state.running}
-                                    aria-label={LOG_TOPICS[t.key]?.title ?? t.key}
+                                    aria-label={title(tp.key)}
                                 />
                             </div>
                         ))}
                     </div>
-                    <p className="note">
-                        {state.running
-                            ? 'Com o jogo aberto, mude no menu do Stein, aba Registro.'
-                            : 'Ficam em logs/stein, um arquivo por assunto. São os mesmos da aba Registro no jogo.'}
-                    </p>
+                    <p className="note">{state.running ? t('settings.topicsRunning') : t('settings.topicsNote')}</p>
                     <div className="dev-args">
-                        <div className="row__title">Argumentos da JVM</div>
+                        <div className="row__title">{t('settings.jvmArgs')}</div>
                         <textarea
                             className="input source-form__text"
                             value={args}
@@ -226,23 +319,21 @@ function DevSection({ state, refresh }: { state: AppState; refresh: () => void }
                             placeholder="-Dsteinbridge.gfx.gpuHeldItem=false"
                             rows={2}
                             spellCheck={false}
-                            aria-label="Argumentos extras da JVM"
+                            aria-label={t('settings.jvmArgsLabel')}
                         />
                     </div>
-                    <p className="note">
-                        Opções -D para testes. Valem na próxima vez que o jogo abrir. Deixe vazio se não souber.
-                    </p>
+                    <p className="note">{t('settings.jvmArgsNote')}</p>
                     {error && <ErrorText error={error} />}
                     <div className="actions">
                         <button className="sl-btn sl-btn--accent" onClick={saveArgs} disabled={args === state.jvmArgs}>
-                            Salvar argumentos
+                            {t('settings.saveArgs')}
                         </button>
                         <button className="btn btn-ghost" onClick={() => api.openPath('steinlogs')}>
                             <Icon name="folder" size={14} stroke={1.4} />
-                            Logs do Stein
+                            {t('settings.steinLogs')}
                         </button>
                         <button className="btn btn-ghost" onClick={toggleOpen}>
-                            Ocultar
+                            {t('settings.devHide')}
                         </button>
                     </div>
                 </>
@@ -253,26 +344,27 @@ function DevSection({ state, refresh }: { state: AppState; refresh: () => void }
 
 /** Versions and the folder in use. */
 function AboutSection({ state }: { state: AppState }) {
+    const t = useT()
     return (
         <div className="section">
-            <SectionHead n="III" label="Sobre" />
+            <SectionHead n="IV" label={t('settings.about')} />
             <dl className="kv">
                 <dt>Stein Client</dt>
                 <dd>v{state.version}</dd>
                 <dt>Stein Loader</dt>
-                <dd>{state.loader ?? 'não instalado'}</dd>
+                <dd>{state.loader ?? t('settings.notInstalled')}</dd>
                 {state.bridgeVersion && state.loaderLibrary && (
                     <>
-                        <dt>Componentes</dt>
+                        <dt>{t('settings.components')}</dt>
                         <dd>
                             Stein Bridge {state.bridgeVersion} · Loader {state.loaderLibrary}
                         </dd>
                     </>
                 )}
-                <dt>Pasta</dt>
+                <dt>{t('settings.folder')}</dt>
                 <dd>
                     {state.dir}
-                    {state.portable ? ' (portátil)' : ''}
+                    {state.portable ? t('settings.portable') : ''}
                 </dd>
             </dl>
         </div>

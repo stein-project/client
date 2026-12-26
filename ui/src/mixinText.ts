@@ -7,15 +7,7 @@
  */
 
 import { MixinIssue, MixinIssueCode } from './api'
-
-/** The languages of the mixin warnings. */
-export type Lang = 'pt_BR' | 'en_US' | 'es_ES'
-
-/**
- * The language the warnings are shown in: the launcher's interface is in Portuguese, so they follow it. The other
- * languages are here for when the interface gets them.
- */
-export const LANG: Lang = 'pt_BR'
+import type { Lang } from './i18n'
 
 type Texts = {
     /** One line per finding: `{mixin}`, `{target}` and `{other}` are filled in. */
@@ -86,13 +78,13 @@ const TEXTS: Record<Lang, Texts> = {
     },
 }
 
-/** The texts in the warnings' language. */
-export function mixinTexts(lang: Lang = LANG): Texts {
+/** The texts in the interface's language. */
+export function mixinTexts(lang: Lang): Texts {
     return TEXTS[lang]
 }
 
 /** One finding as a sentence. */
-export function issueText(i: MixinIssue, lang: Lang = LANG): string {
+export function issueText(i: MixinIssue, lang: Lang): string {
     const template = TEXTS[lang].issue[i.code] ?? '{mixin}: {target}'
     return template.replace('{mixin}', i.mixin).replace('{target}', i.target).replace('{other}', i.other ?? '')
 }

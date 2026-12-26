@@ -11,6 +11,7 @@ import { useEffect, useState } from 'react'
 import { api, DeviceCode } from '../api'
 import { ErrorText } from '../components/ErrorText'
 import { Logo } from '../ds/Brand'
+import { useT } from '../i18n'
 import { inTauri } from '../preview'
 
 /** The sign-in screen: Microsoft device-code login. */
@@ -23,6 +24,7 @@ export function Login({
     onDone: () => void
     onCancel: () => void
 }) {
+    const t = useT()
     const [code, setCode] = useState<DeviceCode | null>(null)
     const [error, setError] = useState('')
     const [waiting, setWaiting] = useState(false)
@@ -70,31 +72,28 @@ export function Login({
                         <>
                             <div className="actions login__start">
                                 <button className="sl-btn sl-btn--accent sl-btn--lg" onClick={start} disabled={waiting}>
-                                    {waiting ? 'Aguarde…' : 'Entrar com a Microsoft'}
+                                    {waiting ? t('login.wait') : t('login.signIn')}
                                 </button>
                                 {canCancel && (
                                     <button className="btn btn-ghost" onClick={cancel}>
-                                        Voltar
+                                        {t('common.back')}
                                     </button>
                                 )}
                             </div>
                         </>
                     ) : (
                         <>
-                            <p className="login__lead">Acesse microsoft.com/link e informe o código abaixo:</p>
+                            <p className="login__lead">{t('login.enterCode')}</p>
                             <div className="code">{code.userCode}</div>
                             <div className="actions">
                                 <button className="sl-btn sl-btn--accent" onClick={copyAndOpen}>
-                                    Copiar e abrir
+                                    {t('login.copyAndOpen')}
                                 </button>
                                 <button className="btn btn-ghost" onClick={cancel}>
-                                    Cancelar
+                                    {t('common.cancel')}
                                 </button>
                             </div>
-                            <p className="note">
-                                A Microsoft pedirá autorização para um aplicativo parceiro de login, o mesmo usado por
-                                launchers independentes. O Stein Client não tem acesso à sua senha.
-                            </p>
+                            <p className="note">{t('login.partnerNote')}</p>
                         </>
                     )}
                 </div>

@@ -228,7 +228,8 @@ pub fn plan_for(root: &crate::paths::Root, index: &Index, s: &Settings) -> Plan 
 
 /// The release notes of a version in the player's language (Portuguese, then English, then any).
 pub fn notes(changelog: &BTreeMap<String, String>) -> Option<String> {
-    changelog.get("pt_BR").or_else(|| changelog.get("en_US")).or_else(|| changelog.values().next()).cloned()
+    crate::lang::from_map(|k| changelog.get(k).map(String::as_str), changelog.values().next().map(String::as_str))
+        .map(str::to_string)
 }
 
 #[cfg(test)]

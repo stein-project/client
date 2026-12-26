@@ -25,12 +25,17 @@
  * - `?running`: the game open (the log topics locked in the launcher);
  * - `?tests`: test versions on, with a test pack and a test HUD;
  * - `?old`: test versions just turned off (Combat goes back to the stable version).
+ * - `?page=console`: the Console with a sample session (errors, warnings, watchdog lines);
+ * - `?page=bench`: the Benchmark screen mid-run; `?benchdone`: finished, with results; `?benchstale`: gone quiet;
+ * - `?diag`: diagnostic mode on (the indicator in the sidebar);
+ * - `?lang=en_US|es_ES|pt_BR`: the language chosen in Settings (the system's by default).
  */
 import type { AppState } from './api'
 
 export const inTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
 const q = new URLSearchParams(typeof location !== 'undefined' ? location.search : '')
-export const previewPage = (q.get('page') as 'play' | 'mods' | 'settings' | 'changelog' | null) ?? 'play'
+export const previewPage =
+    (q.get('page') as 'play' | 'mods' | 'settings' | 'changelog' | 'console' | 'bench' | null) ?? 'play'
 export const previewBusy = q.has('busy')
 
 const official = { thirdParty: false, sourceName: '', source: '', test: false, older: false, needsLoader: null }
@@ -95,6 +100,53 @@ const state: AppState = {
         api: q.has('opengl') ? 'opengl' : 'vulkan',
         memoryGb: 4,
     },
+    language: (q.get('lang') as AppState['language'] | null) ?? 'auto',
+    diagnostic: q.has('diag'),
+}
+
+const CONSOLE_LINES = [
+    '--- Stein Bridge 0.1.36, session of 2026-12-19 10:00:00 | Java 25.0.4.1 amd64, Windows 11 10.0, 16 cores, max memory 3072 MB ---',
+    '[loader] Stein Loader 0.2.2: 6 mods',
+    '[gfx] Vulkan 1.3 on NVIDIA GeForce RTX 4060, driver 617.42',
+    '[hooks] 4 hooks registered',
+    '[gfx] warning: swapchain recreated (window resized)',
+    '[10:00:12] [Client thread/WARN]: Unable to play unknown soundEvent: minecraft:none',
+    '[watchdog] hitch 420 ms in render (chunk upload)',
+    '[loader] mod replay failed to start: java.lang.IllegalStateException: no recorder',
+    'java.lang.IllegalStateException: no recorder',
+    '\tat dev.example.replay.Recorder.start(Recorder.java:42)',
+    '\tat dev.xavier.stein.loader.ModHost.enable(ModHost.java:118)',
+    'Caused by: java.io.FileNotFoundException: replays/index.json',
+    '\t... 12 more',
+    '[watchdog] stalled 2.1 s on Client thread',
+    '[bench] part fight_close 3/9',
+    '[watchdog] no frame for 1.2 s',
+    '[gfx] frame pacing back to normal',
+]
+let consoleServed = false
+
+const benchDone = q.has('benchdone')
+const benchStatus = {
+    status: {
+        session: '2026-12-19_10-00-00',
+        state: benchDone ? 'done' : 'running',
+        mode: benchDone ? 'opengl' : 'vulkan',
+        modesLeft: benchDone ? [] : ['opengl'],
+        part: 'fight_close',
+        partIndex: benchDone ? 9 : 3,
+        parts: 9,
+        event: benchDone ? 'report written' : 'measuring fight_close (40 players)',
+        report: benchDone ? 'C:\\Users\\voce\\AppData\\Roaming\\.steinclient\\logs\\stein\\bench\\2026-12-19_10-00-00.zip' : null,
+        results: benchDone
+            ? [
+                  { mode: 'vulkan', fps: 1234.5, low1: 456.7 },
+                  { mode: 'opengl', fps: 987.1, low1: 301.2 },
+              ]
+            : [{ mode: 'vulkan', fps: 1234.5, low1: 456.7 }],
+        pid: 12345,
+        time: Date.now(),
+    },
+    stale: q.has('benchstale'),
 }
 
 /** `?dev`: the Settings page with the developer options open. */
@@ -125,10 +177,32 @@ O HUD fica só com o que serve em qualquer servidor. O minimapa virou um mod sep
 - **Minimapa à parte**: para continuar usando, adicione o mod Minimap no Stein Client.
 - **Alvo no Combat**: o elemento do alvo agora vem com o Combat, no mesmo lugar da tela e com as mesmas opções.`
 
-export async function mockInvoke(cmd: string): Promise<unknown> {
+export async function mockInvoke(cmd: string, args?: Record<string, unknown>): Promise<unknown> {
     switch (cmd) {
         case 'app_state':
             return state
+        case 'set_language':
+            state.language = args?.value as AppState['language']
+            return undefined
+        case 'set_diagnostic':
+            state.diagnostic = !!args?.value
+            return undefined
+        case 'console_read': {
+            const first = !consoleServed
+            consoleServed = true
+            return { id: 'session', offset: 1, lines: first ? CONSOLE_LINES : [], reset: first, exists: true }
+        }
+        case 'console_sessions':
+            return [
+                { name: '2026-12-18-2.zip', size: 48213, modified: Date.now() - 86_400_000 },
+                { name: '2026-12-18-1.zip', size: 21877, modified: Date.now() - 90_000_000 },
+            ]
+        case 'console_session':
+            return CONSOLE_LINES.slice(0, 6)
+        case 'bench_status':
+            return benchStatus
+        case 'make_report':
+            return 'C:\\Users\\voce\\AppData\\Roaming\\.steinclient\\logs\\reports\\stein-report-2026-12-19_10-00-00.zip'
         case 'inspect_source':
             return {
                 url: 'https://github.com/fulano/meu-mod/releases/latest/download/steinmods.json',
